@@ -10,7 +10,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (status === 'guest') router.replace('/admin/login');
+    if (status === 'guest') router.replace('/login');
   }, [status, router]);
 
   if (status === 'loading') {

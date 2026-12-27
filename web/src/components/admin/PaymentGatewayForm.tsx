@@ -124,7 +124,7 @@ export function PaymentGatewayForm({ gatewayId }: { gatewayId?: number }) {
       } else {
         await api.post("/v1/admin/payment-gateway", payload);
       }
-      router.push("/admin/payment-gateways");
+      router.push("/payment-gateways");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -157,7 +157,7 @@ export function PaymentGatewayForm({ gatewayId }: { gatewayId?: number }) {
   return (
     <form onSubmit={submit} className="max-w-3xl">
       <Link
-        href="/admin/payment-gateways"
+        href="/payment-gateways"
         className="text-sm text-muted-foreground"
       >
         ← Back
@@ -342,7 +342,7 @@ export function PaymentGatewayForm({ gatewayId }: { gatewayId?: number }) {
           {saving ? "Saving…" : "Save gateway"}
         </button>
         <Link
-          href="/admin/payment-gateways"
+          href="/payment-gateways"
           className="text-sm text-muted-foreground hover:underline"
         >
           Cancel

@@ -153,7 +153,7 @@ export function ProductForm({ productId }: { productId?: number }) {
         const created = await api.post<{ id: number }>('/v1/admin/product', payload);
         setId(created.id);
         setNotice('Product saved — you can now add SKUs and media below.');
-        window.history.replaceState(null, '', `/admin/products/${created.id}`);
+        window.history.replaceState(null, '', `/products/${created.id}`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
@@ -314,11 +314,11 @@ export function ProductForm({ productId }: { productId?: number }) {
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold">{isEdit ? 'Edit product' : 'Add product'}</h1>
         {id ? (
-          <Link href={`/admin/products/${id}`} className="text-sm text-muted-foreground">
+          <Link href={`/products/${id}`} className="text-sm text-muted-foreground">
             ← Back to details
           </Link>
         ) : (
-          <button type="button" onClick={() => router.push('/admin/products')} className="text-sm text-muted-foreground">← Back to list</button>
+          <button type="button" onClick={() => router.push('/products')} className="text-sm text-muted-foreground">← Back to list</button>
         )}
       </div>
 

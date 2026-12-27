@@ -73,7 +73,7 @@ export function CouponForm({ couponId }: { couponId?: number }) {
       } else {
         await api.post('/v1/admin/coupon', payload);
       }
-      router.push('/admin/coupons');
+      router.push('/coupons');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
     }
@@ -86,7 +86,7 @@ export function CouponForm({ couponId }: { couponId?: number }) {
     <div className="max-w-2xl">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold">{isEdit ? 'Edit coupon' : 'Add coupon'}</h1>
-        <Link href="/admin/coupons" className="text-sm text-muted-foreground">← Back</Link>
+        <Link href="/coupons" className="text-sm text-muted-foreground">← Back</Link>
       </div>
       {error && <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
       <form onSubmit={submit} className="rounded-xl border border-border bg-card p-5 shadow-sm">

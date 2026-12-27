@@ -31,7 +31,7 @@ const NAV: NavItem[] = [
   {
     icon: LayoutDashboard,
     label: "Dashboard",
-    path: "/admin/dashboard",
+    path: "/dashboard",
     id: "dashboard",
   },
   {
@@ -39,10 +39,10 @@ const NAV: NavItem[] = [
     label: "Catalog",
     id: "catalog",
     submenu: [
-      { label: "Category", path: "/admin/categories", id: "category" },
-      { label: "Attribute", path: "/admin/attributes", id: "attribute" },
-      { label: "Product", path: "/admin/products", id: "product" },
-      { label: "Collection", path: "/admin/collections", id: "collection" },
+      { label: "Category", path: "/categories", id: "category" },
+      { label: "Attribute", path: "/attributes", id: "attribute" },
+      { label: "Product", path: "/products", id: "product" },
+      { label: "Collection", path: "/collections", id: "collection" },
     ],
   },
   {
@@ -50,8 +50,8 @@ const NAV: NavItem[] = [
     label: "Orders",
     id: "orders",
     submenu: [
-      { label: "Order List", path: "/admin/orders", id: "order-list" },
-      { label: "Returns", path: "/admin/returns", id: "returns" },
+      { label: "Order List", path: "/orders", id: "order-list" },
+      { label: "Returns", path: "/returns", id: "returns" },
     ],
   },
   {
@@ -59,7 +59,7 @@ const NAV: NavItem[] = [
     label: "Customers",
     id: "customers",
     submenu: [
-      { label: "Customer List", path: "/admin/customers", id: "customer-list" },
+      { label: "Customer List", path: "/customers", id: "customer-list" },
     ],
   },
   {
@@ -67,16 +67,16 @@ const NAV: NavItem[] = [
     label: "Marketing",
     id: "marketing",
     submenu: [
-      { label: "Coupons", path: "/admin/coupons", id: "coupons" },
+      { label: "Coupons", path: "/coupons", id: "coupons" },
       {
         label: "Coupon History",
-        path: "/admin/coupon-history",
+        path: "/coupon-history",
         id: "coupon-history",
       },
-      { label: "Banners", path: "/admin/banners", id: "banners" },
+      { label: "Banners", path: "/banners", id: "banners" },
       {
         label: "Homepage Sections",
-        path: "/admin/homepage-sections",
+        path: "/homepage-sections",
         id: "homepage-sections",
       },
     ],
@@ -84,13 +84,13 @@ const NAV: NavItem[] = [
   {
     icon: MessageSquare,
     label: "Reviews",
-    path: "/admin/reviews",
+    path: "/reviews",
     id: "reviews",
   },
   {
     icon: Heart,
     label: "Wishlists",
-    path: "/admin/wishlists",
+    path: "/wishlists",
     id: "wishlists",
   },
   {
@@ -100,27 +100,27 @@ const NAV: NavItem[] = [
     submenu: [
       {
         label: "Page Settings",
-        path: "/admin/page-settings",
+        path: "/page-settings",
         id: "page-settings",
       },
       {
         label: "Shipping Zones",
-        path: "/admin/shipping-zones",
+        path: "/shipping-zones",
         id: "shipping-zones",
       },
       {
         label: "Payment Gateways",
-        path: "/admin/payment-gateways",
+        path: "/payment-gateways",
         id: "payment-gateways",
       },
       {
         label: "System Settings",
-        path: "/admin/system-settings",
+        path: "/system-settings",
         id: "system-settings",
       },
-      { label: "Languages", path: "/admin/languages", id: "languages" },
-      { label: "Locations", path: "/admin/locations", id: "locations" },
-      { label: "Admin Users", path: "/admin/admin-users", id: "admin-users" },
+      { label: "Languages", path: "/languages", id: "languages" },
+      { label: "Locations", path: "/locations", id: "locations" },
+      { label: "Admin Users", path: "/admin-users", id: "admin-users" },
     ],
   },
 ];
@@ -162,7 +162,7 @@ export function AdminSidebar() {
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
           {isExpanded && (
             <Link
-              href="/admin/dashboard"
+              href="/dashboard"
               className="text-lg font-extrabold text-primary"
             >
               Jabaib

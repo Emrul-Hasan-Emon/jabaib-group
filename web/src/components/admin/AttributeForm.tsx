@@ -94,10 +94,10 @@ export function AttributeForm({ attributeId }: { attributeId?: number }) {
     try {
       if (isEdit) {
         await api.patch(`/v1/admin/attribute/${attributeId}`, payload);
-        router.push('/admin/attributes');
+        router.push('/attributes');
       } else {
         await api.post('/v1/admin/attribute', payload);
-        router.push('/admin/attributes');
+        router.push('/attributes');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
@@ -132,7 +132,7 @@ export function AttributeForm({ attributeId }: { attributeId?: number }) {
     <div className="max-w-3xl">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold">{isEdit ? 'Edit attribute' : 'Add attribute'}</h1>
-        <Link href="/admin/attributes" className="text-sm text-muted-foreground">← Back</Link>
+        <Link href="/attributes" className="text-sm text-muted-foreground">← Back</Link>
       </div>
       {error && <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
