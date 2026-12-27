@@ -56,15 +56,32 @@ function notFound() {
 }
 
 /**
- * Redirect with a relative Location. `request.url` carries the address Next
- * listens on (127.0.0.1:5011 behind Nginx), not the public host, so an
- * absolute URL built from it would send the browser to the wrong place.
+ * The public origin the browser used, e.g. https://admin.jabaibgroup.com.
+ * `request.url` can't be used: it carries the address Next listens on
+ * (127.0.0.1:5011 behind Nginx). Nginx forwards the real host in `Host` and
+ * the scheme in `X-Forwarded-Proto`.
  */
-function redirectTo(pathWithQuery: string, status: 307 | 308 = 307) {
-  return new NextResponse(null, {
+function publicOrigin(request: NextRequest): string {
+  const host =
+    request.headers.get('x-forwarded-host') ??
+    request.headers.get('host') ??
+    request.nextUrl.host;
+  const proto =
+    request.headers.get('x-forwarded-proto')?.split(',')[0].trim() ??
+    request.nextUrl.protocol.replace(':', '');
+  return `${proto}://${host}`;
+}
+
+/** Redirect to a path on the same public host the request came in on. */
+function redirectTo(
+  request: NextRequest,
+  pathWithQuery: string,
+  status: 307 | 308 = 307,
+) {
+  return NextResponse.redirect(
+    new URL(pathWithQuery, publicOrigin(request)),
     status,
-    headers: { location: pathWithQuery },
-  });
+  );
 }
 
 function isAdminHost(request: NextRequest): boolean {
@@ -89,14 +106,14 @@ export function proxy(request: NextRequest) {
     if (pathname === '/sitemap.xml') return notFound();
 
     if (pathname === '/') {
-      return redirectTo('/dashboard');
+      return redirectTo(request, '/dashboard');
     }
 
     // Old bookmarks: admin.<domain>/admin/products → admin.<domain>/products
     if (first === 'admin') {
       const target =
         pathname.replace(/^\/admin(?=\/|$)/, '') || '/dashboard';
-      return redirectTo(target + request.nextUrl.search, 308);
+      return redirectTo(request, target + request.nextUrl.search, 308);
     }
 
     if (ADMIN_SEGMENTS.has(first)) return NextResponse.next();
