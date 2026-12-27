@@ -151,11 +151,11 @@ export class AdminProductService {
     if (!Array.isArray(ids) || ids.length === 0) {
       throw new BadRequestException('ids required');
     }
-    await this.database.product.update(
+    const result = await this.database.product.update(
       { id: In(ids) },
       { isActive, ...updaterFields(user) },
     );
-    return { updated: ids.length, isActive };
+    return { updated: result.affected ?? 0, isActive };
   }
 
   /** Products may only be filed under an existing, ACTIVE category. */
