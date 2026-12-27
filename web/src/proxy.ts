@@ -5,7 +5,8 @@ import type { NextRequest } from 'next/server';
  * Splits the one Next.js app across two hosts:
  *
  * - `admin.<domain>` (e.g. admin.jabaibgroup.com, admin.localhost:3011 in dev)
- *   serves ONLY the admin panel, at root-level paths (/dashboard, /products …).
+ *   serves ONLY the admin panel, at root-level paths (/dashboard, /products …);
+ *   its bare root opens /login.
  * - every other host (jabaibgroup.com, www, localhost) serves ONLY the
  *   storefront; admin paths there are a 404.
  *
@@ -105,14 +106,17 @@ export function proxy(request: NextRequest) {
     }
     if (pathname === '/sitemap.xml') return notFound();
 
+    // The bare admin domain opens the login page. Sessions live in
+    // localStorage, which the server can't see, so the login page itself
+    // forwards an already signed-in admin on to /dashboard.
     if (pathname === '/') {
-      return redirectTo(request, '/dashboard');
+      return redirectTo(request, '/login');
     }
 
     // Old bookmarks: admin.<domain>/admin/products → admin.<domain>/products
     if (first === 'admin') {
       const target =
-        pathname.replace(/^\/admin(?=\/|$)/, '') || '/dashboard';
+        pathname.replace(/^\/admin(?=\/|$)/, '') || '/login';
       return redirectTo(request, target + request.nextUrl.search, 308);
     }
 

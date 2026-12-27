@@ -30,6 +30,16 @@ export default function AdminLoginPage() {
     }
   };
 
+  // Don't flash the form while the stored session is being checked, or for
+  // an admin who is already signed in and about to be sent to /dashboard.
+  if (status !== 'guest') {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-gray-500">
+        Loading…
+      </div>
+    );
+  }
+
   return (
     <main className="flex min-h-screen">
       <div className="hidden flex-1 flex-col justify-between bg-topbar p-12 text-topbar-foreground md:flex">
