@@ -63,14 +63,16 @@ export class AdminHomepageSectionService {
 
   async update(id: number, dto: UpdateHomepageSectionDto, user?: JwtPayload) {
     const section = await this.findOne(id);
-    if (dto.key) {
-      const key = dto.key.trim().toLowerCase().replace(/\s+/g, '-');
+    const { key: rawKey, ...rest } = dto;
+    if (rawKey) {
+      const key = rawKey.trim().toLowerCase().replace(/\s+/g, '-');
       await this.ensureKeyAvailable(key, id);
       section.key = key;
     }
     const prevContent = section.content ?? {};
     const previousImageUrl = stringImage(prevContent.imageUrl);
-    Object.assign(section, dto, updaterFields(user));
+    // `key` is applied above in its normalized form — never the raw DTO value.
+    Object.assign(section, rest, updaterFields(user));
     const saved = await this.database.homepageSection.save(section);
     // Replace/clear the section image stored inside content.imageUrl.
     const nextImageUrl = stringImage(saved.content ?? {});
