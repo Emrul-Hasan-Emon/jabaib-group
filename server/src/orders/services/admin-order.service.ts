@@ -6,6 +6,7 @@ import {
 import type { EntityManager } from 'typeorm';
 import { DatabaseService } from '../../database/database.service';
 import { parseDateRange } from '../utils/date-range.util';
+import { phoneSearchTerm } from '../../common/validators/is-bd-phone';
 import { JwtPayload } from '../../auth/jwt/jwt-payload';
 import {
   Pagination,
@@ -92,7 +93,7 @@ export class AdminOrderService {
       );
     if (query.mobile)
       qb.andWhere('(user.phone ILIKE :mobile OR address.phone ILIKE :mobile)', {
-        mobile: `%${query.mobile}%`,
+        mobile: `%${phoneSearchTerm(query.mobile)}%`,
       });
     if (query.divisionId)
       qb.andWhere('address.divisionId = :divisionId', {

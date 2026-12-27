@@ -19,12 +19,7 @@ describe('payment gateway util', () => {
     it('also wants bank and branch for a manual bank gateway', () => {
       expect(
         requiredGatewayAccountFields(PaymentGatewayType.BANK, true),
-      ).toEqual([
-        'accountName',
-        'accountNumber',
-        'bankName',
-        'branchName',
-      ]);
+      ).toEqual(['accountName', 'accountNumber', 'bankName', 'branchName']);
     });
 
     it('wants nothing for an automated gateway', () => {
@@ -137,9 +132,9 @@ describe('payment gateway util', () => {
 
   describe('manualPaymentReference', () => {
     it('uses the txn id for MFS', () => {
-      expect(manualPaymentReference(PaymentGatewayType.MFS, { txnId: 'T1' })).toBe(
-        'T1',
-      );
+      expect(
+        manualPaymentReference(PaymentGatewayType.MFS, { txnId: 'T1' }),
+      ).toBe('T1');
     });
 
     it('falls back to the account number for a bank transfer', () => {

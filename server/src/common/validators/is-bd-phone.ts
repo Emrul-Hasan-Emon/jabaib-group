@@ -58,3 +58,13 @@ function IsBdPhoneFormat(options?: ValidationOptions): PropertyDecorator {
     options,
   );
 }
+
+/**
+ * What to put in an ILIKE search: for a valid number, its last ten digits
+ * (1711000001), which every spelling of it contains (01…, +8801…, 8801…);
+ * anything else is searched as typed.
+ */
+export function phoneSearchTerm(value: string): string {
+  if (!isBdPhone(value)) return value.trim();
+  return String(normalizeBdPhone(value)).slice(1);
+}

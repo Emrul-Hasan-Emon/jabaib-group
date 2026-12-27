@@ -12,6 +12,7 @@ import {
   sql,
   type QaWorld,
 } from './helpers/qa-orders-fixtures';
+import { dhakaDate } from '../src/common/dhaka-time';
 
 describe('QA orders — status journey', () => {
   let w: QaWorld;
@@ -325,6 +326,17 @@ describe('QA orders — status journey', () => {
       expect(
         res.body.data.every((o: any) => o.user.phone === '01711110001'),
       ).toBe(true);
+      const byLocal = res.body.data.map((o: any) => o.id).sort();
+      // the same number typed as +880 with spaces finds the same orders
+      res = await list(`mobile=${encodeURIComponent('+880 1711-110001')}`);
+      expect(res.body.data.length).toBeGreaterThan(0);
+      expect(
+        res.body.data.every((o: any) => o.user.phone === '01711110001'),
+      ).toBe(true);
+      expect(byLocal).toEqual(
+        expect.arrayContaining(res.body.data.map((o: any) => o.id)),
+      );
+      res = await list('mobile=0171111');
       const one = res.body.data[0];
       res = await list(`q=${encodeURIComponent(one.orderNumber)}`);
       expect(res.body.data.map((o: any) => o.id)).toEqual([one.id]);
@@ -342,7 +354,7 @@ describe('QA orders — status journey', () => {
     });
 
     it('filters by date range, including a bare end date covering that whole day', async () => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dhakaDate();
       const all = await list('size=100');
       let res = await list(`startDate=${today}&endDate=${today}&size=100`);
       expect(res.status).toBe(200);
@@ -351,6 +363,36 @@ describe('QA orders — status journey', () => {
       expect(res.body.data).toHaveLength(0);
       res = await list('startDate=2999-01-01');
       expect(res.body.data).toHaveLength(0);
+    });
+
+    it('a day in the date filter is a Dhaka day (orders just after midnight)', async () => {
+      const all = await list('size=100');
+      const id = all.body.data[0].id as number;
+      const [{ createdAt }] = await sql(
+        w,
+        'SELECT "createdAt" FROM "order" WHERE id = $1',
+        [id],
+      );
+      try {
+        // 00:30 on 11 March in Dhaka is still 10 March in UTC
+        // a Date, so the driver writes it the way the app does (the column is
+        // a timestamp without time zone, in the server's local time)
+        await sql(w, 'UPDATE "order" SET "createdAt" = $1 WHERE id = $2', [
+          new Date('2026-03-10T18:30:00Z'),
+          id,
+        ]);
+        const ids = async (day: string) =>
+          (
+            await list(`startDate=${day}&endDate=${day}&size=100`)
+          ).body.data.map((o: { id: number }) => o.id);
+        expect(await ids('2026-03-11')).toContain(id);
+        expect(await ids('2026-03-10')).not.toContain(id);
+      } finally {
+        await sql(w, 'UPDATE "order" SET "createdAt" = $1 WHERE id = $2', [
+          createdAt,
+          id,
+        ]);
+      }
     });
 
     it('an invalid date filter is a 400, not a 500', async () => {

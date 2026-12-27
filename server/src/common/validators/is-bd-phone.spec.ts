@@ -5,6 +5,7 @@ import {
   bdPhoneVariants,
   isBdPhone,
   normalizeBdPhone,
+  phoneSearchTerm,
 } from './is-bd-phone';
 
 describe('isBdPhone', () => {
@@ -70,5 +71,12 @@ describe('isBdPhone', () => {
     expect(dto.phone).toBe('01711000001');
     expect(validateSync(dto)).toHaveLength(0);
     expect(plainToInstance(Dto, { phone: '12345' }).phone).toBe('12345');
+  });
+
+  it('searches a number by the digits every spelling shares', () => {
+    expect(phoneSearchTerm('+880 1711-000001')).toBe('1711000001');
+    expect(phoneSearchTerm('01711000001')).toBe('1711000001');
+    expect(phoneSearchTerm('0171')).toBe('0171'); // partial: as typed
+    expect(phoneSearchTerm(' Rafi ')).toBe('Rafi');
   });
 });

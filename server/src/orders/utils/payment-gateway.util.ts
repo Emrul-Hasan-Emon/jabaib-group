@@ -67,9 +67,7 @@ export const MANUAL_PAYMENT_FIELDS: Record<
 };
 
 /** Fields a manual gateway of this type requires (empty for unknown types). */
-export function manualPaymentFields(
-  type: string,
-): ManualPaymentField[] {
+export function manualPaymentFields(type: string): ManualPaymentField[] {
   return MANUAL_PAYMENT_FIELDS[type as PaymentGatewayType] ?? [];
 }
 

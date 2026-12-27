@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { phoneSearchTerm } from '../../common/validators/is-bd-phone';
 import {
   Pagination,
   getPaginateData,
@@ -18,8 +19,8 @@ export class AdminCustomerService {
 
     if (query.q) {
       qb.andWhere(
-        '(user.name ILIKE :q OR user.phone ILIKE :q OR user.email ILIKE :q)',
-        { q: `%${query.q}%` },
+        '(user.name ILIKE :q OR user.phone ILIKE :phone OR user.email ILIKE :q)',
+        { q: `%${query.q}%`, phone: `%${phoneSearchTerm(query.q)}%` },
       );
     }
     if (query.isActive !== undefined) {

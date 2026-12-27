@@ -155,7 +155,7 @@ export function AdminSidebar() {
         />
       )}
       <aside
-        className={`fixed left-0 top-0 z-40 h-screen border-r border-sidebar-border bg-sidebar transition-all duration-300 ${
+        className={`fixed left-0 top-0 z-40 h-screen border-r border-sidebar-border bg-sidebar transition-all duration-300 print:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         } w-56 md:translate-x-0 ${isExpanded ? "md:w-56" : "md:w-20"}`}
       >

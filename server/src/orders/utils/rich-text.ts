@@ -68,7 +68,10 @@ export function sanitizeRichText(input: string | null | undefined): string {
     },
   );
   html = html.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  html = html.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => vetted[Number(i)]);
+  html = html.replace(
+    /\u0000(\d+)\u0000/g,
+    (_m, i: string) => vetted[Number(i)],
+  );
 
   return html.trim();
 }
@@ -90,12 +93,10 @@ function rebuildTag(closing: string, rawName: string, rawAttrs: string) {
   return `<${name}${attrs.map((a) => ` ${a}`).join('')}>`;
 }
 
-function filterAttributes(
-  rawAttrs: string,
-  allowed: Set<string>,
-): string[] {
+function filterAttributes(rawAttrs: string, allowed: Set<string>): string[] {
   const out: string[] = [];
-  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+  const re =
+    /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(rawAttrs)) !== null) {
     const name = m[1].toLowerCase();

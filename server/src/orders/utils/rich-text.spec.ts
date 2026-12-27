@@ -12,9 +12,9 @@ describe('sanitizeRichText (gateway description)', () => {
     expect(
       sanitizeRichText('<p>Hi</p><script>alert("x")</script><p>Bye</p>'),
     ).toBe('<p>Hi</p><p>Bye</p>');
-    expect(
-      sanitizeRichText('<style>body{display:none}</style><p>Hi</p>'),
-    ).toBe('<p>Hi</p>');
+    expect(sanitizeRichText('<style>body{display:none}</style><p>Hi</p>')).toBe(
+      '<p>Hi</p>',
+    );
   });
 
   it('strips event handlers and inline styles but keeps the text', () => {
@@ -30,9 +30,7 @@ describe('sanitizeRichText (gateway description)', () => {
   });
 
   it('keeps safe links and forces them to open safely', () => {
-    expect(
-      sanitizeRichText('<a href="https://example.com">Docs</a>'),
-    ).toBe(
+    expect(sanitizeRichText('<a href="https://example.com">Docs</a>')).toBe(
       '<a href="https://example.com" target="_blank" rel="noopener noreferrer">Docs</a>',
     );
   });
@@ -41,9 +39,9 @@ describe('sanitizeRichText (gateway description)', () => {
     expect(sanitizeRichText('<a href="javascript:alert(1)">x</a>')).toBe(
       '<a target="_blank" rel="noopener noreferrer">x</a>',
     );
-    expect(sanitizeRichText('<a href="data:text/html,<b>x</b>">x</a>')).not.toContain(
-      'data:',
-    );
+    expect(
+      sanitizeRichText('<a href="data:text/html,<b>x</b>">x</a>'),
+    ).not.toContain('data:');
   });
 
   it('escapes quotes inside an attribute value so it cannot be terminated early', () => {

@@ -9,6 +9,7 @@ import {
   sql,
   type QaWorld,
 } from './helpers/qa-orders-fixtures';
+import { dhakaDate } from '../src/common/dhaka-time';
 
 describe('QA orders — returns & reviews', () => {
   let w: QaWorld;
@@ -324,7 +325,7 @@ describe('QA orders — returns & reviews', () => {
       expect(
         list.body.data.every((r: any) => r.user.name === 'Bob Karim'),
       ).toBe(true);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dhakaDate();
       list = await call(
         w.base,
         'get',

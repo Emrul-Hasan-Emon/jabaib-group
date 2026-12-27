@@ -73,9 +73,11 @@ export default function OrderDetailPage() {
     <div className="max-w-4xl">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Order {order.orderNumber}</h1>
+        {/* Printing gives the packing slip / invoice: the admin chrome,
+            status controls, history and internal note are hidden. */}
         <button
           onClick={() => window.print()}
-          className="rounded-md border border-border px-3 py-1.5 text-sm"
+          className="rounded-md border border-border px-3 py-1.5 text-sm print:hidden"
         >
           Print
         </button>
@@ -103,7 +105,7 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Change status:</span>
           <select
@@ -217,7 +219,7 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
-      <div className="mb-4 rounded-xl border border-border bg-card p-5">
+      <div className="mb-4 rounded-xl border border-border bg-card p-5 print:hidden">
         <h2 className="mb-2 font-semibold">Status history</h2>
         <ol className="relative border-l border-border pl-4 text-sm">
           {order.statusHistory?.map((h: any) => (
@@ -234,7 +236,7 @@ export default function OrderDetailPage() {
         </ol>
       </div>
 
-      <div className="mb-4 rounded-xl border border-border bg-card p-5">
+      <div className="mb-4 rounded-xl border border-border bg-card p-5 print:hidden">
         <h2 className="mb-2 font-semibold">Admin note</h2>
         <textarea
           rows={3}

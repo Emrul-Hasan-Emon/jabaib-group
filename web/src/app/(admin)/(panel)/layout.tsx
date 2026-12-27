@@ -12,11 +12,11 @@ function Shell({ children }: { children: React.ReactNode }) {
       <AdminSidebar />
       <AdminTopbar />
       <main
-        className={`mt-16 min-h-[calc(100vh-64px)] transition-all duration-300 ${
+        className={`mt-16 min-h-[calc(100vh-64px)] transition-all duration-300 print:mt-0! print:ml-0! print:bg-white ${
           isExpanded ? 'md:ml-56' : 'md:ml-20'
         }`}
       >
-        <div className="p-6">{children}</div>
+        <div className="p-6 print:p-0">{children}</div>
       </main>
     </div>
   );

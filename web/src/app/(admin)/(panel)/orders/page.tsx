@@ -29,7 +29,10 @@ interface Division { id: number; name: string; districts: { id: number; name: st
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'];
 // `due` is the initial payment status of every order (nothing settled yet).
 const PAYMENT_STATUSES = ['due', 'pending', 'paid', 'failed', 'refunded'];
-const PAYMENT_METHODS = ['cod', 'bkash', 'nagad', 'card'];
+// Until the configured gateways load (or if that fails).
+const FALLBACK_METHODS = [{ value: 'cod', label: 'cod' }];
+
+type GatewayRow = { name: string; slug: string; provider: string | null; isManual: boolean };
 
 export default function OrdersPage() {
   const { api } = useAdminAuth();
@@ -45,6 +48,7 @@ export default function OrdersPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [divisions, setDivisions] = useState<Division[]>([]);
+  const [methods, setMethods] = useState(FALLBACK_METHODS);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -72,6 +76,18 @@ export default function OrdersPage() {
     api
       .get<Division[]>('/v1/admin/order/meta/locations')
       .then(setDivisions)
+      .catch(() => {});
+    // The filter matches order.paymentMethod: a manual gateway's own slug,
+    // or an automated gateway's provider (cod, …), so list what's configured.
+    api
+      .get<{ data: GatewayRow[] }>('/v1/admin/payment-gateway?page=0&size=100')
+      .then((res) => {
+        const seen = new Set<string>();
+        const options = res.data
+          .map((g) => ({ value: g.isManual ? g.slug : (g.provider ?? g.slug), label: g.name }))
+          .filter((o) => !seen.has(o.value) && seen.add(o.value));
+        if (options.length) setMethods(options);
+      })
       .catch(() => {});
   }, [api]);
 
@@ -102,7 +118,7 @@ export default function OrdersPage() {
           </select>
           <select className="rounded-md border border-input px-3 py-2 text-sm" value={method} onChange={(e) => setMethod(e.target.value)}>
             <option value="">All payment methods</option>
-            {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+            {methods.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
           <select className="rounded-md border border-input px-3 py-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All order statuses</option>
