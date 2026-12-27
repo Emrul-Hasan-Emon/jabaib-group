@@ -4,6 +4,7 @@ import { Address } from '../../database/entities/address.entity';
 import { AddressType } from '../../database/enums/enums';
 import type { JwtPayload } from '../../auth/jwt/jwt-payload';
 import { CreateAddressDto, UpdateAddressDto } from '../dtos/address.dto';
+import { resolveAddressLocation } from '../utils/address-location';
 
 /**
  * Customer address book. Every query is scoped to the caller's userId so a
@@ -28,13 +29,18 @@ export class UserAddressService {
    * so the tracker fields reflect the real actor, not the address owner.
    */
   async create(userId: number, dto: CreateAddressDto, actor?: JwtPayload) {
+    const location = await resolveAddressLocation(
+      this.database,
+      dto.divisionId,
+      dto.districtId,
+    );
     const data: Partial<Address> = {
       userId,
       recipientName: dto.recipientName,
       phone: dto.phone,
       address: dto.address,
-      divisionId: dto.divisionId,
-      districtId: dto.districtId,
+      divisionId: location.divisionId,
+      districtId: location.districtId,
       zipCode: dto.zipCode,
       type: dto.type ?? AddressType.SHIPPING,
       isDefault: dto.isDefault ?? false,
@@ -52,6 +58,27 @@ export class UserAddressService {
     const address = await this.requireOwned(userId, id);
     if (dto.isDefault && !address.isDefault) {
       await this.clearDefault(userId, id);
+    }
+    if (dto.divisionId !== undefined || dto.districtId !== undefined) {
+      // A new division without a district drops the old district rather than
+      // keeping one that may lie in another division.
+      const districtId =
+        dto.districtId !== undefined
+          ? dto.districtId
+          : dto.divisionId !== undefined &&
+              dto.divisionId !== address.divisionId
+            ? undefined
+            : address.districtId;
+      const location = await resolveAddressLocation(
+        this.database,
+        dto.divisionId ?? address.divisionId,
+        districtId,
+      );
+      dto = {
+        ...dto,
+        divisionId: location.divisionId ?? (null as unknown as number),
+        districtId: location.districtId ?? (null as unknown as number),
+      };
     }
     Object.assign(address, dto, { updatedBy: userId, updaterType: 'user' });
     await this.database.address.save(address);

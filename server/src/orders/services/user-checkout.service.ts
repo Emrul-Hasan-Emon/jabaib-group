@@ -28,6 +28,7 @@ import { UserPaymentGatewayService } from './user-payment-gateway.service';
 import { manualPaymentReference } from '../utils/payment-gateway.util';
 import { nextOrderNumber } from '../utils/order-number.util';
 import { CheckoutDto } from '../dtos/user-order.dto';
+import { resolveAddressLocation } from '../../customers/utils/address-location';
 
 interface PricedLine {
   cartItem: CartItem;
@@ -131,8 +132,10 @@ export class UserCheckoutService {
         method: resolved.paymentMethod,
         gatewayId: resolved.gateway.id,
         metaData,
-        transactionId:
-          manualPaymentReference(resolved.gateway.type, metaData ?? {}),
+        transactionId: manualPaymentReference(
+          resolved.gateway.type,
+          metaData ?? {},
+        ),
       };
     }
     // Cash on Delivery needs no reference — the customer pays on delivery,
@@ -440,12 +443,17 @@ export class UserCheckoutService {
         'Choose a saved address or provide recipient name, phone and address',
       );
     }
+    const location = await resolveAddressLocation(
+      this.database,
+      dto.divisionId,
+      dto.districtId,
+    );
     return {
       recipientName,
       phone,
       address,
-      divisionId: dto.divisionId,
-      districtId: dto.districtId,
+      divisionId: location.divisionId,
+      districtId: location.districtId,
       zipCode: dto.zipCode?.trim(),
     };
   }
