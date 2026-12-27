@@ -79,6 +79,23 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         { productSKUId: 22, quantity: 1 },
       ]),
       increment: jest.fn(async () => ({ affected: 1 })),
+      // compare-and-set status update (transitionOrder)
+      updates: [] as any[],
+      affected: 1,
+      createQueryBuilder: jest.fn(() => {
+        const mgr = manager;
+        const qb: any = {
+          update: () => qb,
+          set: (values: any) => {
+            mgr.updates.push(values);
+            return qb;
+          },
+          where: () => qb,
+          andWhere: () => qb,
+          execute: async () => ({ affected: mgr.affected }),
+        };
+        return qb;
+      }),
     };
     (db as any) = undefined;
 
@@ -220,13 +237,11 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         reason: 'Ordered by mistake',
       });
       const saved = (db as any).__saved as any[];
+      expect((db as any).__manager.updates).toEqual([
+        { status: 'cancelled', note: 'Ordered by mistake' },
+      ]);
       expect(saved).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({
-            id: 1,
-            status: 'cancelled',
-            note: 'Ordered by mistake',
-          }),
           expect.objectContaining({
             orderId: 1,
             status: 'cancelled',
@@ -258,6 +273,17 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         'quantity',
         1,
       );
+    });
+
+    it('restores nothing when a concurrent request already cancelled it', async () => {
+      db.order.findOne.mockResolvedValue(order());
+      const manager = (db as any).__manager;
+      manager.affected = 0;
+      await expect(service.cancel(USER, 1, {})).rejects.toThrow(
+        /just updated/i,
+      );
+      expect(manager.increment).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses to cancel an order that already shipped', async () => {

@@ -30,6 +30,7 @@ import { PaymentStatusHistory } from '../../database/entities/payment-status-his
 import { Payment } from '../../database/entities/payment.entity';
 import { ProductSKU } from '../../database/entities/product-sku.entity';
 import { UserPaymentGatewayService } from './user-payment-gateway.service';
+import { restoreOrderStock, transitionOrder } from '../utils/order-status.util';
 import {
   CreateOrderDto,
   UpdateOrderStatusDto,
@@ -389,17 +390,27 @@ export class AdminOrderService {
         `Cannot move order from "${order.status}" to "${dto.status}"`,
       );
     }
-    order.status = dto.status;
-    Object.assign(order, updaterFields(user));
-    await this.database.order.save(order);
-    await this.database.orderStatusHistory.save(
-      this.database.orderStatusHistory.create({
-        orderId: id,
-        status: dto.status,
-        note: dto.note,
-        ...creatorFields(user),
-      }),
-    );
+    await this.database.transaction(async (manager) => {
+      // Compare-and-set on the current status: a concurrent change (another
+      // admin, or the customer cancelling) makes this one fail instead of
+      // writing a second history row / restoring stock twice.
+      await transitionOrder(manager, id, order.status, dto.status, {
+        ...updaterFields(user),
+      });
+      // Placement decremented stock; a cancelled order never ships, so its
+      // units go back on the shelf — the same as a customer cancel.
+      if (dto.status === (OrderStatus.CANCELLED as string)) {
+        await restoreOrderStock(manager, id);
+      }
+      await manager.save(
+        manager.create(OrderStatusHistory, {
+          orderId: id,
+          status: dto.status,
+          note: dto.note,
+          ...creatorFields(user),
+        }),
+      );
+    });
     return this.findOne(id);
   }
 

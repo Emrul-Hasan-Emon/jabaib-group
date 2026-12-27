@@ -70,15 +70,26 @@ describe('AdminOrderService (status transitions)', () => {
         return withId;
       }),
       findOne: jest.fn(async () => null), // no order-number clash
-      createQueryBuilder: jest.fn(() => ({
-        update: () => ({
-          set: () => ({
-            where: () => ({
-              andWhere: () => ({ execute: async () => ({ affected: 1 }) }),
-            }),
-          }),
-        }),
-      })),
+      find: jest.fn(async () => [
+        { productSKUId: 21, quantity: 2 },
+        { productSKUId: 22, quantity: 1 },
+      ]),
+      increment: jest.fn(async () => ({ affected: 1 })),
+      // every UPDATE through the query builder (stock decrement, status CAS)
+      updates: [] as any[],
+      createQueryBuilder: jest.fn(() => {
+        const qb: any = {
+          update: () => qb,
+          set: (values: any) => {
+            manager.updates.push(values);
+            return qb;
+          },
+          where: () => qb,
+          andWhere: () => qb,
+          execute: async () => ({ affected: 1 }),
+        };
+        return qb;
+      }),
     };
 
     db = {
@@ -158,23 +169,47 @@ describe('AdminOrderService (status transitions)', () => {
         admin,
       );
 
-      expect(db.order.save).toHaveBeenCalledWith(
-        expect.objectContaining({
+      const manager = (db as any).__manager;
+      expect(manager.updates).toEqual([
+        {
           status: OrderStatus.CONFIRMED,
           updatedBy: 7,
           updaterType: 'admin',
           updaterName: 'Root Admin',
+        },
+      ]);
+      const history = manager.save.mock.calls.map((c: any[]) => c[0]);
+      expect(history).toEqual([
+        expect.objectContaining({
+          orderId: 1,
+          status: OrderStatus.CONFIRMED,
+          note: 'verified',
+          createdBy: 7,
+          creatorType: 'admin',
+          creatorName: 'Root Admin',
         }),
+      ]);
+      // a non-cancel transition never touches stock
+      expect(manager.increment).not.toHaveBeenCalled();
+    });
+
+    it('restores the reserved stock when an admin cancels', async () => {
+      db.order.findOne.mockResolvedValue(orderOf(OrderStatus.PROCESSING));
+      await service.updateStatus(1, { status: OrderStatus.CANCELLED }, admin);
+      const manager = (db as any).__manager;
+      expect(manager.increment).toHaveBeenCalledTimes(2);
+      expect(manager.increment).toHaveBeenCalledWith(
+        expect.anything(),
+        { id: 21 },
+        'quantity',
+        2,
       );
-      expect(db.orderStatusHistory.create).toHaveBeenCalledWith({
-        orderId: 1,
-        status: OrderStatus.CONFIRMED,
-        note: 'verified',
-        createdBy: 7,
-        creatorType: 'admin',
-        creatorName: 'Root Admin',
-      });
-      expect(db.orderStatusHistory.save).toHaveBeenCalledTimes(1);
+      expect(manager.increment).toHaveBeenCalledWith(
+        expect.anything(),
+        { id: 22 },
+        'quantity',
+        1,
+      );
     });
 
     it.each([
@@ -189,8 +224,8 @@ describe('AdminOrderService (status transitions)', () => {
       await expect(
         service.updateStatus(1, { status: to }, admin),
       ).rejects.toThrow(BadRequestException);
-      expect(db.order.save).not.toHaveBeenCalled();
-      expect(db.orderStatusHistory.save).not.toHaveBeenCalled();
+      expect((db as any).__manager.updates).toEqual([]);
+      expect((db as any).__manager.save).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -203,7 +238,9 @@ describe('AdminOrderService (status transitions)', () => {
       const order = orderOf(from);
       db.order.findOne.mockResolvedValue(order);
       await service.updateStatus(1, { status: to }, admin);
-      expect(db.order.save).toHaveBeenCalled();
+      expect((db as any).__manager.updates).toEqual([
+        expect.objectContaining({ status: to }),
+      ]);
     });
 
     it('throws 404 when the order does not exist', async () => {
