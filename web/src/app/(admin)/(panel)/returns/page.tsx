@@ -36,8 +36,9 @@ export default function ReturnsPage() {
     if (orderNumber) params.set('orderNumber', orderNumber);
     if (customerName) params.set('customerName', customerName);
     if (refundMethod) params.set('refundMethod', refundMethod);
-    if (startDate) params.set('startDate', new Date(startDate).toISOString());
-    if (endDate) params.set('endDate', new Date(endDate).toISOString());
+    // Bare YYYY-MM-DD: the API treats a bare end date as the whole day.
+    if (startDate) params.set('startDate', startDate);
+    if (endDate) params.set('endDate', endDate);
     const res = await api.get<{ data: ReturnRow[] }>(`/v1/admin/order-return?${params}`);
     setRows(res.data);
   }, [api, status, q, orderNumber, customerName, refundMethod, startDate, endDate]);

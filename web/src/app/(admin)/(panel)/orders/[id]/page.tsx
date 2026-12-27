@@ -15,7 +15,6 @@ const NEXT: Record<string, string[]> = {
   cancelled: [],
   returned: [],
 };
-const ALL_STATUSES = Object.keys(NEXT);
 
 export default function OrderDetailPage() {
   const { api } = useAdminAuth();
@@ -67,7 +66,8 @@ export default function OrderDetailPage() {
     await load();
   };
 
-  const nextStatuses = ALL_STATUSES.filter((s) => s !== order.status);
+  // Only transitions the API accepts (same table as the server).
+  const nextStatuses = NEXT[order.status] ?? [];
 
   return (
     <div className="max-w-4xl">
