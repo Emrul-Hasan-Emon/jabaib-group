@@ -74,11 +74,35 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         return withId;
       }),
       findOne: jest.fn(async () => null),
-      find: jest.fn(async () => [
-        { productSKUId: 21, quantity: 2 },
-        { productSKUId: 22, quantity: 1 },
-      ]),
+      // order lines (stock restore) or, inside a return request, the
+      // returns re-read under the order lock
+      find: jest.fn(async (entity: any) =>
+        entity?.name === 'OrderReturn'
+          ? db.orderReturn.find()
+          : [
+              { productSKUId: 21, quantity: 2 },
+              { productSKUId: 22, quantity: 1 },
+            ],
+      ),
+      query: jest.fn(async () => []),
       increment: jest.fn(async () => ({ affected: 1 })),
+      // compare-and-set status update (transitionOrder)
+      updates: [] as any[],
+      affected: 1,
+      createQueryBuilder: jest.fn(() => {
+        const mgr = manager;
+        const qb: any = {
+          update: () => qb,
+          set: (values: any) => {
+            mgr.updates.push(values);
+            return qb;
+          },
+          where: () => qb,
+          andWhere: () => qb,
+          execute: async () => ({ affected: mgr.affected }),
+        };
+        return qb;
+      }),
     };
     (db as any) = undefined;
 
@@ -220,13 +244,11 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         reason: 'Ordered by mistake',
       });
       const saved = (db as any).__saved as any[];
+      expect((db as any).__manager.updates).toEqual([
+        { status: 'cancelled', note: 'Ordered by mistake' },
+      ]);
       expect(saved).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({
-            id: 1,
-            status: 'cancelled',
-            note: 'Ordered by mistake',
-          }),
           expect.objectContaining({
             orderId: 1,
             status: 'cancelled',
@@ -258,6 +280,17 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         'quantity',
         1,
       );
+    });
+
+    it('restores nothing when a concurrent request already cancelled it', async () => {
+      db.order.findOne.mockResolvedValue(order());
+      const manager = (db as any).__manager;
+      manager.affected = 0;
+      await expect(service.cancel(USER, 1, {})).rejects.toThrow(
+        /just updated/i,
+      );
+      expect(manager.increment).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('refuses to cancel an order that already shipped', async () => {
@@ -376,6 +409,35 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
       await expect(
         service.requestReturn(USER, 1, { reason: 'x', items: [] }),
       ).rejects.toThrow(/at least one item/i);
+    });
+
+    it('requires a non-blank reason', async () => {
+      db.order.findOne.mockResolvedValue(order({ status: 'delivered' }));
+      await expect(
+        service.requestReturn(USER, 1, {
+          reason: '   ',
+          items: [{ orderItemId: 4, quantity: 1 }],
+        }),
+      ).rejects.toThrow(/why you are returning/i);
+    });
+
+    it('refuses when another return was opened meanwhile (checked under lock)', async () => {
+      db.order.findOne.mockResolvedValue(order({ status: 'delivered' }));
+      db.orderReturn.find
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ status: 'requested', items: [] }]);
+      await expect(
+        service.requestReturn(USER, 1, {
+          reason: 'Wrong size',
+          items: [{ orderItemId: 4, quantity: 1 }],
+        }),
+      ).rejects.toThrow(/already open/i);
+      const manager = (db as any).__manager;
+      expect(manager.query).toHaveBeenCalledWith(
+        expect.stringMatching(/FOR UPDATE/),
+        [1],
+      );
+      expect(manager.save).not.toHaveBeenCalled();
     });
   });
 });

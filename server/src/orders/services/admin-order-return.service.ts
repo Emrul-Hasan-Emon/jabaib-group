@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
+import { parseDateRange } from '../utils/date-range.util';
 import { JwtPayload } from '../../auth/jwt/jwt-payload';
 import {
   Pagination,
@@ -64,11 +65,9 @@ export class AdminOrderReturnService {
       qb.andWhere('ret.refundMethod = :refundMethod', {
         refundMethod: query.refundMethod,
       });
-    const start = query.startDate ?? query.from;
-    const end = query.endDate ?? query.to;
-    if (start)
-      qb.andWhere('ret.createdAt >= :start', { start: new Date(start) });
-    if (end) qb.andWhere('ret.createdAt <= :end', { end: new Date(end) });
+    const { start, end } = parseDateRange(query);
+    if (start) qb.andWhere('ret.createdAt >= :start', { start });
+    if (end) qb.andWhere('ret.createdAt <= :end', { end });
 
     const [data, count] = await qb.getManyAndCount();
     return getPaginateData(data, count, pagination);
@@ -100,6 +99,17 @@ export class AdminOrderReturnService {
       throw new BadRequestException(
         `Cannot move return from "${ret.status}" to "${dto.status}"`,
       );
+    }
+    if (dto.refundAmount !== undefined) {
+      // Never refund more than the customer paid for the whole order.
+      const order = await this.database.order.findOne({
+        where: { id: ret.orderId },
+      });
+      if (order && dto.refundAmount > Number(order.total)) {
+        throw new BadRequestException(
+          `Refund cannot exceed the order total (${Number(order.total)})`,
+        );
+      }
     }
     ret.status = dto.status;
     if (dto.refundAmount !== undefined) ret.refundAmount = dto.refundAmount;

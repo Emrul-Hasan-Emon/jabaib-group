@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { DatabaseService } from '../../database/database.service';
+import { parseDateRange } from '../utils/date-range.util';
 import { JwtPayload } from '../../auth/jwt/jwt-payload';
 import {
   Pagination,
@@ -30,6 +31,7 @@ import { PaymentStatusHistory } from '../../database/entities/payment-status-his
 import { Payment } from '../../database/entities/payment.entity';
 import { ProductSKU } from '../../database/entities/product-sku.entity';
 import { UserPaymentGatewayService } from './user-payment-gateway.service';
+import { restoreOrderStock, transitionOrder } from '../utils/order-status.util';
 import {
   CreateOrderDto,
   UpdateOrderStatusDto,
@@ -92,11 +94,9 @@ export class AdminOrderService {
       qb.andWhere('address.districtId = :districtId', {
         districtId: Number(query.districtId),
       });
-    const start = query.startDate ?? query.from;
-    const end = query.endDate ?? query.to;
-    if (start)
-      qb.andWhere('order.createdAt >= :start', { start: new Date(start) });
-    if (end) qb.andWhere('order.createdAt <= :end', { end: new Date(end) });
+    const { start, end } = parseDateRange(query);
+    if (start) qb.andWhere('order.createdAt >= :start', { start });
+    if (end) qb.andWhere('order.createdAt <= :end', { end });
 
     const [data, count] = await qb.getManyAndCount();
     return getPaginateData(data, count, pagination);
@@ -389,17 +389,27 @@ export class AdminOrderService {
         `Cannot move order from "${order.status}" to "${dto.status}"`,
       );
     }
-    order.status = dto.status;
-    Object.assign(order, updaterFields(user));
-    await this.database.order.save(order);
-    await this.database.orderStatusHistory.save(
-      this.database.orderStatusHistory.create({
-        orderId: id,
-        status: dto.status,
-        note: dto.note,
-        ...creatorFields(user),
-      }),
-    );
+    await this.database.transaction(async (manager) => {
+      // Compare-and-set on the current status: a concurrent change (another
+      // admin, or the customer cancelling) makes this one fail instead of
+      // writing a second history row / restoring stock twice.
+      await transitionOrder(manager, id, order.status, dto.status, {
+        ...updaterFields(user),
+      });
+      // Placement decremented stock; a cancelled order never ships, so its
+      // units go back on the shelf — the same as a customer cancel.
+      if (dto.status === (OrderStatus.CANCELLED as string)) {
+        await restoreOrderStock(manager, id);
+      }
+      await manager.save(
+        manager.create(OrderStatusHistory, {
+          orderId: id,
+          status: dto.status,
+          note: dto.note,
+          ...creatorFields(user),
+        }),
+      );
+    });
     return this.findOne(id);
   }
 
@@ -409,23 +419,26 @@ export class AdminOrderService {
     if (order.paymentStatus === PaymentStatus.PAID) {
       throw new BadRequestException('Order is already marked paid');
     }
-    // Settle the customer's pending payment when it carries the same reference
-    // (what a manual gateway order always has) instead of stacking a second row
-    // on top of it. A COD payment has no reference, so it still inserts.
-    const pending = dto.transactionId
-      ? await this.database.payment.findOne({
-          where: {
-            orderId: id,
-            transactionId: dto.transactionId,
-            status: PaymentStatus.DUE as string,
-          },
-        })
-      : null;
+    // Every order is placed with one `due` payment row (COD included; a
+    // manual gateway's row carries the customer's TrxID). Settle that row —
+    // preferring the one with the same reference — instead of stacking a
+    // second `paid` row on top of it. The admin panel sends no reference at
+    // all, so matching on the reference alone duplicated every payment.
+    const dueRows = await this.database.payment.find({
+      where: { orderId: id, status: PaymentStatus.DUE as string },
+      order: { id: 'DESC' },
+    });
+    const pending =
+      (dto.transactionId &&
+        dueRows.find((p) => p.transactionId === dto.transactionId)) ||
+      dueRows[0] ||
+      null;
 
     const payment = pending
       ? await (async () => {
           pending.status = PaymentStatus.PAID;
           pending.amount = dto.amount ?? order.total;
+          if (dto.transactionId) pending.transactionId = dto.transactionId;
           pending.paidAt = new Date();
           Object.assign(pending, updaterFields(user));
           return this.database.payment.save(pending);

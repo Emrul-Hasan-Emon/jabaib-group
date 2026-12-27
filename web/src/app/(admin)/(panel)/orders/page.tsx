@@ -27,7 +27,8 @@ interface OrderRow {
 interface Division { id: number; name: string; districts: { id: number; name: string }[] }
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'];
-const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded'];
+// `due` is the initial payment status of every order (nothing settled yet).
+const PAYMENT_STATUSES = ['due', 'pending', 'paid', 'failed', 'refunded'];
 const PAYMENT_METHODS = ['cod', 'bkash', 'nagad', 'card'];
 
 export default function OrdersPage() {
@@ -56,8 +57,9 @@ export default function OrdersPage() {
     if (method) params.set('paymentMethod', method);
     if (status) params.set('status', status);
     if (paymentStatus) params.set('paymentStatus', paymentStatus);
-    if (startDate) params.set('startDate', new Date(startDate).toISOString());
-    if (endDate) params.set('endDate', new Date(endDate).toISOString());
+    // Bare YYYY-MM-DD: the API treats a bare end date as the whole day.
+    if (startDate) params.set('startDate', startDate);
+    if (endDate) params.set('endDate', endDate);
     const res = await api.get<{ data: OrderRow[] }>(`/v1/admin/order?${params}`);
     setRows(res.data);
   }, [api, orderNumber, customerName, mobile, divisionId, districtId, method, status, paymentStatus, startDate, endDate]);

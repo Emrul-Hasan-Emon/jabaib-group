@@ -4,8 +4,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
-import { OrderItem } from '../../database/entities/order-item.entity';
-import { ProductSKU } from '../../database/entities/product-sku.entity';
 import { OrderReturn } from '../../database/entities/order-return.entity';
 import { OrderReturnItem } from '../../database/entities/order-return-item.entity';
 import { OrderReturnStatusHistory } from '../../database/entities/order-return-status-history.entity';
@@ -17,6 +15,7 @@ import {
 } from '../../common/decorators/pagination-params';
 import { OrderReturnStatus, OrderStatus } from '../../database/enums/enums';
 import { CancelOrderDto, RequestReturnDto } from '../dtos/user-order.dto';
+import { restoreOrderStock, transitionOrder } from '../utils/order-status.util';
 
 /** Days after delivery during which a return can be requested. */
 export const RETURN_WINDOW_DAYS = 7;
@@ -184,32 +183,29 @@ export class UserOrderService {
       throw new BadRequestException('Only pending orders can be cancelled');
     }
 
-    order.status = OrderStatus.CANCELLED;
-    if (dto.reason?.trim()) {
-      order.note = dto.reason.trim();
-    }
+    const reason = dto.reason?.trim();
     await this.database.transaction(async (manager) => {
-      await manager.save(order);
+      // Compare-and-set: only the request that actually flips pending →
+      // cancelled restores stock and writes history (no double restock on a
+      // double click or a simultaneous admin cancel).
+      await transitionOrder(
+        manager,
+        id,
+        OrderStatus.PENDING,
+        OrderStatus.CANCELLED,
+        reason ? { note: reason } : {},
+      );
 
       // Checkout decremented stock when the order was placed. A cancelled
       // pending order was never shipped, so those units go back on the shelf —
       // otherwise abandoned orders permanently consume inventory.
-      const items = await manager.find(OrderItem, { where: { orderId: id } });
-      for (const item of items) {
-        if (!item.productSKUId) continue;
-        await manager.increment(
-          ProductSKU,
-          { id: item.productSKUId },
-          'quantity',
-          item.quantity,
-        );
-      }
+      await restoreOrderStock(manager, id);
 
       await manager.save(
         manager.create(OrderStatusHistory, {
           orderId: id,
           status: OrderStatus.CANCELLED,
-          note: dto.reason?.trim() || 'Cancelled by customer',
+          note: reason || 'Cancelled by customer',
           createdBy: user.id,
           creatorType: 'user',
         }),
@@ -252,6 +248,10 @@ export class UserOrderService {
     if (!dto.items?.length) {
       throw new BadRequestException('Select at least one item to return');
     }
+    const reason = dto.reason?.trim();
+    if (!reason) {
+      throw new BadRequestException('Tell us why you are returning the items');
+    }
 
     const alreadyReturned = new Map<number, number>();
     for (const r of existingReturns) {
@@ -293,6 +293,21 @@ export class UserOrderService {
     );
 
     const created = await this.database.transaction(async (manager) => {
+      // Serialise return requests per order: lock the order row, then re-check
+      // for an open return. Without this, two simultaneous submits (double
+      // tap) both passed the check above and opened two returns.
+      await manager.query('SELECT id FROM "order" WHERE id = $1 FOR UPDATE', [
+        id,
+      ]);
+      const current = await manager.find(OrderReturn, {
+        where: { orderId: id },
+      });
+      if (current.length !== existingReturns.length) {
+        throw new BadRequestException(
+          'A return request is already open for this order',
+        );
+      }
+
       const returnNumber = await this.nextReturnNumber(manager);
       const ret = await manager.save(
         manager.create(OrderReturn, {
@@ -300,7 +315,7 @@ export class UserOrderService {
           orderId: id,
           userId: user.id,
           status: OrderReturnStatus.REQUESTED,
-          reason: dto.reason.trim(),
+          reason,
           refundAmount,
           refundMethod: order.paymentMethod,
           media: dto.media?.length ? dto.media : undefined,

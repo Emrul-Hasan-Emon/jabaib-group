@@ -28,4 +28,15 @@ export class AdminUser extends BaseEntity {
   /** Storage path of the uploaded image (for cleanup / re-uploads). */
   @Column({ type: 'varchar', length: 250, nullable: true })
   imagePath?: string | null;
+
+  /**
+   * Never serialise the password hash: entities are returned straight from
+   * services (and as relations, e.g. an order's customer), so stripping it
+   * here keeps it out of every API response.
+   */
+  toJSON(): Omit<this, 'passwordHash' | 'toJSON'> {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { passwordHash, ...rest } = this;
+    return rest;
+  }
 }

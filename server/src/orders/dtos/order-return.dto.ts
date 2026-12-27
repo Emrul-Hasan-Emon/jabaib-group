@@ -1,4 +1,4 @@
-import { IsIn, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { OrderReturnStatus } from '../../database/enums/enums';
 
 export class UpdateOrderReturnStatusDto {
@@ -11,6 +11,7 @@ export class UpdateOrderReturnStatusDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   refundAmount?: number;
 
   @IsOptional()
