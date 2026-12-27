@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ import { UserPaymentGatewayService } from './user-payment-gateway.service';
 import { manualPaymentReference } from '../utils/payment-gateway.util';
 import { nextOrderNumber } from '../utils/order-number.util';
 import { CheckoutDto } from '../dtos/user-order.dto';
+import { resolveAddressLocation } from '../../customers/utils/address-location';
 
 interface PricedLine {
   cartItem: CartItem;
@@ -131,8 +133,10 @@ export class UserCheckoutService {
         method: resolved.paymentMethod,
         gatewayId: resolved.gateway.id,
         metaData,
-        transactionId:
-          manualPaymentReference(resolved.gateway.type, metaData ?? {}),
+        transactionId: manualPaymentReference(
+          resolved.gateway.type,
+          metaData ?? {},
+        ),
       };
     }
     // Cash on Delivery needs no reference — the customer pays on delivery,
@@ -193,6 +197,48 @@ export class UserCheckoutService {
     });
 
     const orderId = await this.database.transaction(async (manager) => {
+      // Claim the cart lines first. A second submit of the same cart (double
+      // click, two tabs) blocks on these rows and then finds nothing left to
+      // claim, so one cart can never become two orders.
+      const claimed = await manager
+        .createQueryBuilder()
+        .delete()
+        .from(CartItem)
+        .whereInIds(lines.map((l) => l.cartItem.id))
+        .execute();
+      if ((claimed.affected ?? 0) !== lines.length) {
+        throw new ConflictException(
+          'Your cart changed while placing the order — please review it and try again',
+        );
+      }
+
+      // Consume the coupon under its row lock so concurrent orders cannot
+      // exceed the global or per-customer limit checked above.
+      if (couponRow && couponCheck) {
+        const used = await manager
+          .createQueryBuilder()
+          .update(Coupon)
+          .set({ usedCount: () => '"usedCount" + 1' })
+          .where('id = :id', { id: couponRow.id })
+          .andWhere('("usageLimit" = 0 OR "usedCount" < "usageLimit")')
+          .execute();
+        if (!used.affected) {
+          throw new BadRequestException(
+            'This coupon has reached its usage limit',
+          );
+        }
+        if (couponRow.perUserLimit > 0) {
+          const mine = await manager.count(CouponHistoryLog, {
+            where: { couponId: couponRow.id, userId: user.id },
+          });
+          if (mine >= couponRow.perUserLimit) {
+            throw new BadRequestException(
+              'You have already used this coupon the maximum number of times',
+            );
+          }
+        }
+      }
+
       const orderNumber = await nextOrderNumber(manager);
       const order = await manager.save(
         manager.create(Order, {
@@ -233,8 +279,13 @@ export class UserCheckoutService {
             creatorType: 'user',
           }),
         );
+      }
 
-        // Guarded stock decrement: only succeeds while stock remains.
+      // Guarded stock decrement: only succeeds while stock remains. SKUs are
+      // locked in id order so two orders sharing SKUs cannot deadlock.
+      for (const line of [...lines].sort(
+        (a, b) => a.productSKUId - b.productSKUId,
+      )) {
         const result = await manager
           .createQueryBuilder()
           .update(ProductSKU)
@@ -310,12 +361,13 @@ export class UserCheckoutService {
             creatorType: 'user',
           }),
         );
-        await manager.increment(Coupon, { id: couponRow.id }, 'usedCount', 1);
       }
 
       return order.id;
     });
 
+    // The ordered lines were removed inside the transaction; drop whatever is
+    // left (nothing, normally) and the cart row itself.
     if (cart) {
       await this.database.cartItem.delete({ cartId: cart.id });
       await this.database.cart.remove(cart);
@@ -440,12 +492,17 @@ export class UserCheckoutService {
         'Choose a saved address or provide recipient name, phone and address',
       );
     }
+    const location = await resolveAddressLocation(
+      this.database,
+      dto.divisionId,
+      dto.districtId,
+    );
     return {
       recipientName,
       phone,
       address,
-      divisionId: dto.divisionId,
-      districtId: dto.districtId,
+      divisionId: location.divisionId,
+      districtId: location.districtId,
       zipCode: dto.zipCode?.trim(),
     };
   }
