@@ -297,7 +297,7 @@ export function ProductDetailContent({ slug }: { slug: string }) {
                 <span className="text-lg text-muted-foreground line-through">
                   {formatTaka(original)}
                 </span>
-                <span className="rounded-full bg-badge-red/10 px-2.5 py-1 text-xs font-bold text-badge-red-foreground">
+                <span className="rounded-full bg-badge-red/10 px-2.5 py-1 text-xs font-bold text-badge-red">
                   Save {formatTaka(original - price)}
                 </span>
               </>

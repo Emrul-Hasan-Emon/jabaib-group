@@ -43,7 +43,10 @@ describe('AdminPaymentGatewayService', () => {
       },
     };
     fileHandle = {
-      uploadFile: jest.fn(async () => ({ url: '/u.png', path: 'jabaib/payment-gateway/u.png' })),
+      uploadFile: jest.fn(async () => ({
+        url: '/u.png',
+        path: 'jabaib/payment-gateway/u.png',
+      })),
       removeIfExists: jest.fn(),
       belongsTo: jest.fn(() => true),
     };
@@ -161,7 +164,9 @@ describe('AdminPaymentGatewayService', () => {
         description:
           '<p>Send to <strong>01700000000</strong></p><script>alert(1)</script>',
       } as never);
-      expect(saved.description).toBe('<p>Send to <strong>01700000000</strong></p>');
+      expect(saved.description).toBe(
+        '<p>Send to <strong>01700000000</strong></p>',
+      );
     });
 
     it('clears the account fields when a gateway stops being manual', async () => {

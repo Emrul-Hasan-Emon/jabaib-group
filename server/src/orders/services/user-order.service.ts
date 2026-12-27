@@ -15,7 +15,11 @@ import {
 } from '../../common/decorators/pagination-params';
 import { OrderReturnStatus, OrderStatus } from '../../database/enums/enums';
 import { CancelOrderDto, RequestReturnDto } from '../dtos/user-order.dto';
-import { restoreOrderStock, transitionOrder } from '../utils/order-status.util';
+import {
+  releaseOrderCoupon,
+  restoreOrderStock,
+  transitionOrder,
+} from '../utils/order-status.util';
 
 /** Days after delivery during which a return can be requested. */
 export const RETURN_WINDOW_DAYS = 7;
@@ -200,6 +204,7 @@ export class UserOrderService {
       // pending order was never shipped, so those units go back on the shelf —
       // otherwise abandoned orders permanently consume inventory.
       await restoreOrderStock(manager, id);
+      await releaseOrderCoupon(manager, id);
 
       await manager.save(
         manager.create(OrderStatusHistory, {

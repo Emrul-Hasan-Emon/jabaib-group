@@ -31,7 +31,11 @@ import { PaymentStatusHistory } from '../../database/entities/payment-status-his
 import { Payment } from '../../database/entities/payment.entity';
 import { ProductSKU } from '../../database/entities/product-sku.entity';
 import { UserPaymentGatewayService } from './user-payment-gateway.service';
-import { restoreOrderStock, transitionOrder } from '../utils/order-status.util';
+import {
+  releaseOrderCoupon,
+  restoreOrderStock,
+  transitionOrder,
+} from '../utils/order-status.util';
 import {
   CreateOrderDto,
   UpdateOrderStatusDto,
@@ -404,6 +408,7 @@ export class AdminOrderService {
       // units go back on the shelf — the same as a customer cancel.
       if (dto.status === (OrderStatus.CANCELLED as string)) {
         await restoreOrderStock(manager, id);
+        await releaseOrderCoupon(manager, id);
       }
       await manager.save(
         manager.create(OrderStatusHistory, {

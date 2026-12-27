@@ -149,7 +149,7 @@ export default function UserOrdersPage() {
                   <span className="mt-1 block text-sm font-extrabold text-primary">
                     {formatTaka(order.total)}
                     {order.discountAmount > 0 && (
-                      <span className="ml-2 text-xs font-semibold text-badge-red-foreground">
+                      <span className="ml-2 text-xs font-semibold text-badge-red">
                         {t('saved')} {formatTaka(order.discountAmount)}
                       </span>
                     )}

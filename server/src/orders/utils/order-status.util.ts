@@ -1,5 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { Coupon } from '../../database/entities/coupon.entity';
+import { CouponHistoryLog } from '../../database/entities/coupon-history-log.entity';
 import { Order } from '../../database/entities/order.entity';
 import { OrderItem } from '../../database/entities/order-item.entity';
 import { ProductSKU } from '../../database/entities/product-sku.entity';
@@ -47,5 +49,29 @@ export async function restoreOrderStock(
       'quantity',
       item.quantity,
     );
+  }
+}
+
+/**
+ * Give a cancelled order's coupon use back. Placing the order counted it
+ * against the coupon's total limit (usedCount) and, through its history row,
+ * against the customer's per-customer limit; an order that never went ahead
+ * should not use either up. The history row is soft-deleted, so it stays in
+ * the database but no longer counts. Call only inside the cancelling
+ * transaction, after transitionOrder has claimed the change.
+ */
+export async function releaseOrderCoupon(
+  manager: EntityManager,
+  orderId: number,
+): Promise<void> {
+  const logs = await manager.find(CouponHistoryLog, { where: { orderId } });
+  for (const log of logs) {
+    await manager
+      .createQueryBuilder()
+      .update(Coupon)
+      .set({ usedCount: () => 'GREATEST("usedCount" - 1, 0)' })
+      .where('id = :id', { id: log.couponId })
+      .execute();
+    await manager.softDelete(CouponHistoryLog, { id: log.id });
   }
 }

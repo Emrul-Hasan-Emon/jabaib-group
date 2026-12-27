@@ -1433,6 +1433,68 @@ describe('QA — cart and checkout', () => {
       ).toBe(1);
     });
 
+    it('cancelling an order gives its coupon use back (customer and admin cancel)', async () => {
+      await ds.getRepository(Coupon).save(
+        ds.getRepository(Coupon).create({
+          code: 'CANCELME',
+          type: CouponType.FLAT,
+          amount: 50,
+          minOrderAmount: 0,
+          usageLimit: 1,
+          usedCount: 0,
+          perUserLimit: 1,
+          isActive: true,
+        }),
+      );
+      const used = async () =>
+        (await ds.getRepository(Coupon).findOneByOrFail({ code: 'CANCELME' }))
+          .usedCount;
+      const shirtInCart = async () => {
+        await cartOf(u3).clear();
+        await cartOf(u3).add({
+          productId: ids.shirt,
+          productSKUId: ids.shirtSku,
+        });
+      };
+
+      await shirtInCart();
+      const first = await place(u3, codPayload({ couponCode: 'CANCELME' }));
+      expect(first.status).toBe(201);
+      expect(await used()).toBe(1);
+      expect((await cp('CANCELME', 1500, u3)).body.valid).toBe(false);
+
+      // customer cancels: the use goes back and the coupon works again
+      const cancelled = await call(
+        'post',
+        `/v1/user/order/${first.body.id}/cancel`,
+        u3,
+        {},
+      );
+      expect(cancelled.status).toBe(201);
+      expect(await used()).toBe(0);
+      expect((await cp('CANCELME', 1500, u3)).body.valid).toBe(true);
+
+      await shirtInCart();
+      const second = await place(u3, codPayload({ couponCode: 'CANCELME' }));
+      expect(second.status).toBe(201);
+      expect(await used()).toBe(1);
+
+      // admin cancel releases it the same way
+      const login = await call('post', '/v1/admin/auth/login', null, {
+        email: 'root@jabaib.test',
+        password: 'Admin@12345',
+      });
+      const res = await call(
+        'patch',
+        `/v1/admin/order/${second.body.id}/status`,
+        login.body.accessToken,
+        { status: 'cancelled' },
+      );
+      expect(res.status).toBe(200);
+      expect(await used()).toBe(0);
+      expect((await cp('CANCELME', 1500, u3)).body.valid).toBe(true);
+    });
+
     it('per-customer limit counts only that customer; 0 means unlimited', async () => {
       // u1 has a shirt in the cart from the previous test
       expect(

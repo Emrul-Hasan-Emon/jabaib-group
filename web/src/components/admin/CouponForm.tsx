@@ -18,6 +18,17 @@ interface CouponResponse {
   isActive: boolean;
 }
 
+/**
+ * A stored instant as the value a datetime-local input expects, in the
+ * admin's own time zone. (toISOString() would show UTC, and saving it back
+ * would shift the time by the zone offset — 6 hours in Bangladesh.)
+ */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function CouponForm({ couponId }: { couponId?: number }) {
   const { api } = useAdminAuth();
   const router = useRouter();
@@ -29,7 +40,8 @@ export function CouponForm({ couponId }: { couponId?: number }) {
   const [minOrderAmount, setMinOrderAmount] = useState('');
   const [maxDiscountAmount, setMaxDiscountAmount] = useState('');
   const [usageLimit, setUsageLimit] = useState('');
-  const [perUserLimit, setPerUserLimit] = useState('');
+  // New coupons default to once per customer; 0 means unlimited.
+  const [perUserLimit, setPerUserLimit] = useState('1');
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -44,9 +56,9 @@ export function CouponForm({ couponId }: { couponId?: number }) {
         setMinOrderAmount(c.minOrderAmount ? String(c.minOrderAmount) : '');
         setMaxDiscountAmount(c.maxDiscountAmount != null ? String(c.maxDiscountAmount) : '');
         setUsageLimit(c.usageLimit ? String(c.usageLimit) : '');
-        setPerUserLimit(c.perUserLimit ? String(c.perUserLimit) : '');
-        setStartsAt(c.startsAt ? new Date(c.startsAt).toISOString().slice(0, 16) : '');
-        setEndsAt(c.endsAt ? new Date(c.endsAt).toISOString().slice(0, 16) : '');
+        setPerUserLimit(String(c.perUserLimit ?? 0));
+        setStartsAt(c.startsAt ? toLocalInput(c.startsAt) : '');
+        setEndsAt(c.endsAt ? toLocalInput(c.endsAt) : '');
         setIsActive(c.isActive);
       });
     }
@@ -55,16 +67,23 @@ export function CouponForm({ couponId }: { couponId?: number }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    // Empty fields are sent as "none" (0 / null) so clearing one on edit
+    // actually clears it instead of keeping the old value.
     const payload = {
       code,
       type,
       amount: Number(amount),
-      minOrderAmount: minOrderAmount ? Number(minOrderAmount) : undefined,
-      maxDiscountAmount: maxDiscountAmount ? Number(maxDiscountAmount) : undefined,
-      usageLimit: usageLimit ? Number(usageLimit) : 0,
-      perUserLimit: perUserLimit ? Number(perUserLimit) : 1,
-      startsAt: startsAt ? new Date(startsAt).toISOString() : undefined,
-      endsAt: endsAt ? new Date(endsAt).toISOString() : undefined,
+      minOrderAmount: minOrderAmount.trim() ? Number(minOrderAmount) : 0,
+      // The cap is a percent-coupon setting; a flat coupon must not keep a
+      // hidden one from before its type was changed.
+      maxDiscountAmount:
+        type === 'percent' && maxDiscountAmount.trim()
+          ? Number(maxDiscountAmount)
+          : null,
+      usageLimit: usageLimit.trim() ? Number(usageLimit) : 0,
+      perUserLimit: perUserLimit.trim() ? Number(perUserLimit) : 0,
+      startsAt: startsAt ? new Date(startsAt).toISOString() : null,
+      endsAt: endsAt ? new Date(endsAt).toISOString() : null,
       isActive,
     };
     try {
@@ -114,8 +133,8 @@ export function CouponForm({ couponId }: { couponId?: number }) {
           <label className="text-sm">Usage limit (0 = unlimited)
             <input className="mt-1 w-full rounded-md border border-input px-3 py-2" type="number" min="0" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="0" />
           </label>
-          <label className="text-sm">Per-user limit
-            <input className="mt-1 w-full rounded-md border border-input px-3 py-2" type="number" min="1" value={perUserLimit} onChange={(e) => setPerUserLimit(e.target.value)} placeholder="1" />
+          <label className="text-sm">Per-customer limit (0 = unlimited)
+            <input className="mt-1 w-full rounded-md border border-input px-3 py-2" type="number" min="0" value={perUserLimit} onChange={(e) => setPerUserLimit(e.target.value)} placeholder="0" />
           </label>
           <label className="text-sm">Starts at
             <input className="mt-1 w-full rounded-md border border-input px-3 py-2" type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />

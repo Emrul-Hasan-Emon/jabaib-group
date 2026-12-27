@@ -568,7 +568,7 @@ function Row({
       <span
         className={
           tone === 'badge-red'
-            ? 'font-semibold text-badge-red-foreground'
+            ? 'font-semibold text-badge-red'
             : 'text-foreground'
         }
       >

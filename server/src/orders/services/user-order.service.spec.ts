@@ -79,13 +79,16 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
       find: jest.fn(async (entity: any) =>
         entity?.name === 'OrderReturn'
           ? db.orderReturn.find()
-          : [
-              { productSKUId: 21, quantity: 2 },
-              { productSKUId: 22, quantity: 1 },
-            ],
+          : entity?.name === 'CouponHistoryLog'
+            ? [] // no coupon on these orders
+            : [
+                { productSKUId: 21, quantity: 2 },
+                { productSKUId: 22, quantity: 1 },
+              ],
       ),
       query: jest.fn(async () => []),
       increment: jest.fn(async () => ({ affected: 1 })),
+      softDelete: jest.fn(async () => ({ affected: 1 })),
       // compare-and-set status update (transitionOrder)
       updates: [] as any[],
       affected: 1,

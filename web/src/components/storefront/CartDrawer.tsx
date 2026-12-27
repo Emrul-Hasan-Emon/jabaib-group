@@ -182,7 +182,7 @@ export function CartDrawer() {
                   </span>
                   <span className="line-through">{formatTaka(listTotal)}</span>
                 </div>
-                <div className="mb-1.5 flex items-center justify-between text-xs text-badge-red-foreground">
+                <div className="mb-1.5 flex items-center justify-between text-xs text-badge-red">
                   <span>{t('You save')}</span>
                   <span className="font-bold">{formatTaka(savings)}</span>
                 </div>

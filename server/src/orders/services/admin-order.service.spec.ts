@@ -70,11 +70,17 @@ describe('AdminOrderService (status transitions)', () => {
         return withId;
       }),
       findOne: jest.fn(async () => null), // no order-number clash
-      find: jest.fn(async () => [
-        { productSKUId: 21, quantity: 2 },
-        { productSKUId: 22, quantity: 1 },
-      ]),
+      // order lines (stock restore); no coupon was used on these orders
+      find: jest.fn(async (entity: any) =>
+        entity?.name === 'CouponHistoryLog'
+          ? []
+          : [
+              { productSKUId: 21, quantity: 2 },
+              { productSKUId: 22, quantity: 1 },
+            ],
+      ),
       increment: jest.fn(async () => ({ affected: 1 })),
+      softDelete: jest.fn(async () => ({ affected: 1 })),
       // every UPDATE through the query builder (stock decrement, status CAS)
       updates: [] as any[],
       createQueryBuilder: jest.fn(() => {

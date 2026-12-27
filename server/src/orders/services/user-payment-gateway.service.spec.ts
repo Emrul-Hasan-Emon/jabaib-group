@@ -29,7 +29,12 @@ describe('UserPaymentGatewayService', () => {
   let db: Record<string, any>;
 
   beforeEach(async () => {
-    db = { paymentGateway: { find: jest.fn(async () => []), findOne: jest.fn(async () => null) } };
+    db = {
+      paymentGateway: {
+        find: jest.fn(async () => []),
+        findOne: jest.fn(async () => null),
+      },
+    };
     const module = await Test.createTestingModule({
       providers: [
         UserPaymentGatewayService,
@@ -67,7 +72,11 @@ describe('UserPaymentGatewayService', () => {
 
     it('never leaks bank fields or the input spec for an automated gateway', async () => {
       db.paymentGateway.find.mockResolvedValue([
-        gateway({ isManual: false, provider: PaymentMethod.BKASH, accountName: 'Jabaib' }),
+        gateway({
+          isManual: false,
+          provider: PaymentMethod.BKASH,
+          accountName: 'Jabaib',
+        }),
       ]);
       const [view] = await service.listActive();
       expect(view.accountName).toBe('');
@@ -89,7 +98,9 @@ describe('UserPaymentGatewayService', () => {
     });
 
     it('404s for a soft-deleted gateway', async () => {
-      db.paymentGateway.findOne.mockResolvedValue(gateway({ deletedAt: new Date() }));
+      db.paymentGateway.findOne.mockResolvedValue(
+        gateway({ deletedAt: new Date() }),
+      );
       await expect(service.resolve(1, undefined)).rejects.toThrow(
         NotFoundException,
       );
