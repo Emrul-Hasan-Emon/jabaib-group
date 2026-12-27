@@ -102,7 +102,10 @@ export class AdminDivisionService {
       );
       division.slug = slug;
     }
-    Object.assign(division, dto, updaterFields(user));
+    // `slug` was applied above in its slugified form, never the raw DTO value.
+    const { slug: _rawSlug, ...rest } = dto;
+    void _rawSlug;
+    Object.assign(division, rest, updaterFields(user));
     return this.database.division.save(division);
   }
 

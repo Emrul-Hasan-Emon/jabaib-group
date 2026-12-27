@@ -55,12 +55,14 @@ export class AdminPageSettingService {
 
   async update(id: number, dto: UpdatePageSettingDto, user?: JwtPayload) {
     const setting = await this.findOne(id);
-    if (dto.key) {
-      const key = dto.key.trim().toLowerCase().replace(/\s+/g, '_');
+    // `key` is applied below in its normalized form, never the raw DTO value.
+    const { key: rawKey, ...rest } = dto;
+    if (rawKey) {
+      const key = rawKey.trim().toLowerCase().replace(/\s+/g, '_');
       await this.ensureKeyAvailable(key, id);
       setting.key = key;
     }
-    Object.assign(setting, dto, updaterFields(user));
+    Object.assign(setting, rest, updaterFields(user));
     return this.database.pageSettings.save(setting);
   }
 

@@ -79,4 +79,26 @@ describe('sanitizeRichText (gateway description)', () => {
     expect(out).not.toContain('onerror');
     expect(out).not.toContain('<img');
   });
+
+  it('escapes markup the tag pass cannot parse instead of passing it through', () => {
+    // An unbalanced quote made the tag regex skip the whole tag, leaving a
+    // live <img onerror> that browsers parse fine (quote inside attr name).
+    for (const hostile of [
+      "<img src=x onerror=alert(1) a'b>",
+      '<img src=x onerror=alert(1) a"b>',
+      '<p>unterminated <img src=x onerror=alert(1) ',
+      '<<img src=x onerror=alert(1)>>',
+    ]) {
+      const out = sanitizeRichText(hostile);
+      expect(out).not.toMatch(/<img/i);
+      expect(out).not.toMatch(/<[^>]*onerror/i);
+    }
+    expect(sanitizeRichText("<img src=x onerror=alert(1) a'b>")).toBe(
+      "&lt;img src=x onerror=alert(1) a'b&gt;",
+    );
+  });
+
+  it('keeps plain-text angle brackets as text', () => {
+    expect(sanitizeRichText('<p>2 < 3 > 1</p>')).toBe('<p>2 &lt; 3 &gt; 1</p>');
+  });
 });

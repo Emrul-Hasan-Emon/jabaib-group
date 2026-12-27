@@ -3,6 +3,10 @@ import { In } from 'typeorm';
 import { DatabaseService } from '../../../database/database.service';
 import { HomepageSection } from '../../../database/entities/homepage-section.entity';
 import { productToSummary } from '../../../catalog/product/utils/product-summary';
+import {
+  bannerItem,
+  isBannerLive,
+} from '../../banner/services/user-banner.service';
 
 /**
  * Storefront homepage sections. Each section's admin-configured `content`
@@ -24,25 +28,26 @@ export class UserHomepageSectionService {
 
   private async resolve(section: HomepageSection) {
     const content = (section.content ?? {}) as HomepageContent;
+    // Storefront-safe shape: no admin audit fields (creator/updater names).
+    const base = {
+      id: section.id,
+      key: section.key,
+      title: section.title,
+      titleBN: section.titleBN,
+      type: section.type,
+      content: section.content ?? {},
+      sortOrder: section.sortOrder,
+    };
     switch (section.type) {
       case 'products':
-        return {
-          ...section,
-          items: await this.resolveProducts(content),
-        };
+        return { ...base, items: await this.resolveProducts(content) };
       case 'categories':
-        return {
-          ...section,
-          items: await this.resolveCategories(content),
-        };
+        return { ...base, items: await this.resolveCategories(content) };
       case 'banners':
-        return {
-          ...section,
-          items: await this.resolveBanners(content),
-        };
+        return { ...base, items: await this.resolveBanners(content) };
       default:
         // custom sections pass their content through untouched.
-        return { ...section, items: [] };
+        return { ...base, items: [] };
     }
   }
 
@@ -113,13 +118,17 @@ export class UserHomepageSectionService {
   private async resolveBanners(content: HomepageContent) {
     const pinned = toIdArray(content.bannerIds);
     const limit = toLimit(content.limit, 3);
+    const now = Date.now();
 
     if (pinned.length) {
       const banners = await this.database.banner.find({
         where: { id: In(pinned), isActive: true },
         order: { sortOrder: 'ASC', id: 'ASC' },
       });
-      const byId = new Map(banners.map((b) => [b.id, b]));
+      // Pinned banners obey their schedule exactly like the hero list.
+      const byId = new Map(
+        banners.filter((b) => isBannerLive(b, now)).map((b) => [b.id, b]),
+      );
       return pinned
         .map((id) => byId.get(id))
         .filter((b): b is NonNullable<typeof b> => !!b)
@@ -127,18 +136,15 @@ export class UserHomepageSectionService {
         .map(bannerItem);
     }
 
+    // Filter the schedule BEFORE applying the limit, otherwise scheduled or
+    // expired banners eat the slots and the section renders short or empty.
     const banners = await this.database.banner.find({
       where: { isActive: true },
       order: { sortOrder: 'ASC', id: 'DESC' },
-      take: limit,
     });
-    const now = Date.now();
     return banners
-      .filter((b) => {
-        if (b.startsAt && new Date(b.startsAt).getTime() > now) return false;
-        if (b.endsAt && new Date(b.endsAt).getTime() < now) return false;
-        return true;
-      })
+      .filter((b) => isBannerLive(b, now))
+      .slice(0, limit)
       .map(bannerItem);
   }
 }
@@ -166,26 +172,6 @@ function categoryItem(c: {
     slug: c.slug,
     imageUrl: c.imageUrl,
     parentId: c.parentId,
-  };
-}
-
-function bannerItem(b: {
-  id: number;
-  title: string;
-  titleBN: string | null;
-  imageUrl: string;
-  mobileImageUrl: string | null;
-  linkUrl: string | null;
-  position: string | null;
-}) {
-  return {
-    id: b.id,
-    title: b.title,
-    titleBN: b.titleBN,
-    imageUrl: b.imageUrl,
-    mobileImageUrl: b.mobileImageUrl,
-    linkUrl: b.linkUrl,
-    position: b.position,
   };
 }
 

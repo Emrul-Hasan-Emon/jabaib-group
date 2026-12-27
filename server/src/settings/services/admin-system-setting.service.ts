@@ -81,8 +81,10 @@ export class AdminSystemSettingService {
 
   async update(id: number, dto: UpdateSystemSettingDto, user?: JwtPayload) {
     const setting = await this.findOne(id);
-    if (dto.key) {
-      const key = dto.key.trim().toLowerCase().replace(/\s+/g, '_');
+    // `key` is applied below in its normalized form, never the raw DTO value.
+    const { key: rawKey, ...rest } = dto;
+    if (rawKey) {
+      const key = rawKey.trim().toLowerCase().replace(/\s+/g, '_');
       const duplicate = await this.database.systemSetting.findOne({
         where: { key },
       });
@@ -91,7 +93,7 @@ export class AdminSystemSettingService {
       }
       setting.key = key;
     }
-    Object.assign(setting, dto, updaterFields(user));
+    Object.assign(setting, rest, updaterFields(user));
     return this.database.systemSetting.save(setting);
   }
 

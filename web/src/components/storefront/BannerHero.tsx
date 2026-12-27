@@ -69,7 +69,8 @@ function BannerSlide({
 }) {
   const { t } = useLocale();
   const desktop = mediaUrl(banner.imageUrl);
-  const mobile = mediaUrl(banner.mobileImageUrl ?? banner.imageUrl);
+  // Removing the mobile image stores '' (not null), so fall back on any falsy value.
+  const mobile = mediaUrl(banner.mobileImageUrl || banner.imageUrl);
   const title = t(banner.title, banner.titleBN);
   const href = normalizeLink(banner.linkUrl);
 
@@ -124,7 +125,7 @@ function BannerSlide({
 }
 
 /** banner linkUrl may be an absolute URL or an internal path like /collections/sale. */
-function normalizeLink(link: string | null): string | null {
+export function normalizeLink(link: string | null): string | null {
   if (!link) return null;
   if (/^https?:\/\//i.test(link)) {
     try {
