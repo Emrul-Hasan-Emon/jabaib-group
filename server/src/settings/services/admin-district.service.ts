@@ -87,7 +87,10 @@ export class AdminDistrictService {
       await this.ensureSlugAvailable(divisionId, slug, id);
       district.slug = slug;
     }
-    Object.assign(district, dto, updaterFields(user));
+    // `slug` was applied above in its slugified form, never the raw DTO value.
+    const { slug: _rawSlug, ...rest } = dto;
+    void _rawSlug;
+    Object.assign(district, rest, updaterFields(user));
     return this.database.district.save(district);
   }
 

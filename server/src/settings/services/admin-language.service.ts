@@ -59,8 +59,10 @@ export class AdminLanguageService {
 
   async update(id: number, dto: UpdateLanguageDto, user?: JwtPayload) {
     const language = await this.findOne(id);
-    if (dto.code) {
-      const code = dto.code.trim().toLowerCase();
+    // `code` is applied below in its normalized form, never the raw DTO value.
+    const { code: rawCode, ...rest } = dto;
+    if (rawCode) {
+      const code = rawCode.trim().toLowerCase();
       const duplicate = await this.database.language.findOne({
         where: { code },
       });
@@ -70,7 +72,7 @@ export class AdminLanguageService {
       language.code = code;
     }
     if (dto.isDefault) await this.clearDefault(id);
-    Object.assign(language, dto, updaterFields(user));
+    Object.assign(language, rest, updaterFields(user));
     return this.database.language.save(language);
   }
 
