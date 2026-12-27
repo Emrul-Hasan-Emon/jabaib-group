@@ -100,6 +100,17 @@ export class AdminOrderReturnService {
         `Cannot move return from "${ret.status}" to "${dto.status}"`,
       );
     }
+    if (dto.refundAmount !== undefined) {
+      // Never refund more than the customer paid for the whole order.
+      const order = await this.database.order.findOne({
+        where: { id: ret.orderId },
+      });
+      if (order && dto.refundAmount > Number(order.total)) {
+        throw new BadRequestException(
+          `Refund cannot exceed the order total (${Number(order.total)})`,
+        );
+      }
+    }
     ret.status = dto.status;
     if (dto.refundAmount !== undefined) ret.refundAmount = dto.refundAmount;
     if (dto.refundMethod !== undefined) ret.refundMethod = dto.refundMethod;

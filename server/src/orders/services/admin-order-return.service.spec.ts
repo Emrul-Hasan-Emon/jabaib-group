@@ -22,6 +22,7 @@ describe('AdminOrderReturnService (return status transitions)', () => {
       createQueryBuilder: jest.Mock;
     };
     orderReturnStatusHistory: { create: jest.Mock; save: jest.Mock };
+    order: { findOne: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -34,6 +35,9 @@ describe('AdminOrderReturnService (return status transitions)', () => {
       orderReturnStatusHistory: {
         create: jest.fn((row) => row),
         save: jest.fn((row) => Promise.resolve(row)),
+      },
+      order: {
+        findOne: jest.fn(() => Promise.resolve({ id: 9, total: 2000 })),
       },
     };
     const module = await Test.createTestingModule({
@@ -119,6 +123,20 @@ describe('AdminOrderReturnService (return status transitions)', () => {
       db.orderReturn.findOne.mockResolvedValue(ret);
       await service.updateStatus(4, { status: to }, admin);
       expect(db.orderReturn.save).toHaveBeenCalled();
+    });
+
+    it('refuses a refund above the order total', async () => {
+      db.orderReturn.findOne.mockResolvedValue(
+        retOf(OrderReturnStatus.REQUESTED, { orderId: 9 }),
+      );
+      await expect(
+        service.updateStatus(
+          4,
+          { status: OrderReturnStatus.APPROVED, refundAmount: 2000.01 },
+          admin,
+        ),
+      ).rejects.toThrow(/cannot exceed the order total/i);
+      expect(db.orderReturn.save).not.toHaveBeenCalled();
     });
 
     it('throws 404 when the return does not exist', async () => {
