@@ -419,23 +419,26 @@ export class AdminOrderService {
     if (order.paymentStatus === PaymentStatus.PAID) {
       throw new BadRequestException('Order is already marked paid');
     }
-    // Settle the customer's pending payment when it carries the same reference
-    // (what a manual gateway order always has) instead of stacking a second row
-    // on top of it. A COD payment has no reference, so it still inserts.
-    const pending = dto.transactionId
-      ? await this.database.payment.findOne({
-          where: {
-            orderId: id,
-            transactionId: dto.transactionId,
-            status: PaymentStatus.DUE as string,
-          },
-        })
-      : null;
+    // Every order is placed with one `due` payment row (COD included; a
+    // manual gateway's row carries the customer's TrxID). Settle that row —
+    // preferring the one with the same reference — instead of stacking a
+    // second `paid` row on top of it. The admin panel sends no reference at
+    // all, so matching on the reference alone duplicated every payment.
+    const dueRows = await this.database.payment.find({
+      where: { orderId: id, status: PaymentStatus.DUE as string },
+      order: { id: 'DESC' },
+    });
+    const pending =
+      (dto.transactionId &&
+        dueRows.find((p) => p.transactionId === dto.transactionId)) ||
+      dueRows[0] ||
+      null;
 
     const payment = pending
       ? await (async () => {
           pending.status = PaymentStatus.PAID;
           pending.amount = dto.amount ?? order.total;
+          if (dto.transactionId) pending.transactionId = dto.transactionId;
           pending.paidAt = new Date();
           Object.assign(pending, updaterFields(user));
           return this.database.payment.save(pending);

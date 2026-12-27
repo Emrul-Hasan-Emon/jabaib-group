@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsObject,
   IsOptional,
+  IsPositive,
   IsString,
   Min,
   MaxLength,
@@ -30,6 +31,7 @@ export class RecordPaymentDto {
 
   @IsOptional()
   @IsNumber()
+  @IsPositive()
   amount?: number;
 }
 
