@@ -225,8 +225,8 @@ describe('QA orders — cancellation & rejection', () => {
     });
   });
 
-  describe('side effects (documented behaviour)', () => {
-    it('coupon usage stays consumed after a cancel', async () => {
+  describe('side effects', () => {
+    it('cancelling gives the coupon use back', async () => {
       const placed = await placeOrder(w, w.tokens.bob, { couponCode: 'QA10' });
       expect(placed.status).toBe(201);
       const [coupon] = await sql(
@@ -243,12 +243,14 @@ describe('QA orders — cancellation & rejection', () => {
       );
       const logs = await sql(
         w,
-        `SELECT * FROM coupon_history_log WHERE "orderId" = $1`,
+        `SELECT "deletedAt" FROM coupon_history_log WHERE "orderId" = $1`,
         [placed.body.id],
       );
-      // Recorded, not asserted as "right": usage is not released on cancel.
-      expect(after.usedCount).toBe(1);
+      // The order never went ahead: the coupon's total and per-customer
+      // counts no longer include it; the history row is kept, soft-deleted.
+      expect(after.usedCount).toBe(0);
       expect(logs).toHaveLength(1);
+      expect(logs[0].deletedAt).not.toBeNull();
     });
 
     it('a paid order keeps paymentStatus "paid" after an admin cancel', async () => {
