@@ -184,6 +184,16 @@ export class AdminSkuService {
           `AttributeValue ${pair.attributeValueId} does not belong to attribute ${pair.attributeId}`,
         );
       }
+      if (!attribute.isActive) {
+        throw new BadRequestException(
+          `Attribute "${attribute.name}" is inactive`,
+        );
+      }
+      if (!value.isActive) {
+        throw new BadRequestException(
+          `Attribute value "${value.name}" is inactive`,
+        );
+      }
     }
   }
 
