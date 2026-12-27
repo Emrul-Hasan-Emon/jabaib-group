@@ -179,8 +179,22 @@ export interface Paginated<T> {
   data: T[];
 }
 
+/**
+ * Server-side renders (product metadata, sitemap) call the API over loopback
+ * when API_INTERNAL_URL is set (e.g. http://127.0.0.1:5000): no round trip
+ * through Cloudflare/Nginx, and the API exempts these calls from its
+ * per-visitor rate limit instead of counting every visitor against the
+ * server's one IP. Browsers always use the public API_URL.
+ */
+function apiBase(): string {
+  if (typeof window === 'undefined') {
+    return process.env.API_INTERNAL_URL || API_URL;
+  }
+  return API_URL;
+}
+
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_URL}/v1/${path}`, { cache: 'no-store' });
+  const res = await fetch(`${apiBase()}/v1/${path}`, { cache: 'no-store' });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.message ?? `Request failed (${res.status})`);

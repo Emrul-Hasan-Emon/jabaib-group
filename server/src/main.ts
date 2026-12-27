@@ -10,6 +10,14 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // The API sits behind Nginx on the same machine (and Cloudflare in front of
+  // that). Trust only the loopback hop, so req.ip is the address Nginx saw —
+  // which Nginx's real_ip module resolves to the visitor behind Cloudflare.
+  // Without this every request has req.ip 127.0.0.1 and all visitors share
+  // one rate limit. A client-sent X-Forwarded-For can't spoof req.ip: Express
+  // stops at the first untrusted (non-loopback) hop from the right.
+  app.set('trust proxy', 'loopback');
+
   // Security headers. CSP is disabled so Swagger UI's CDN assets keep working
   // while every other helmet default (X-Content-Type-Options, Referrer-Policy,
   // frame/embedding guards, ...) stays on.

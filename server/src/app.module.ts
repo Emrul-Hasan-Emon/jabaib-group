@@ -21,6 +21,7 @@ import { RolesGuard } from './auth/guards/roles.guard';
 import { HttpExceptionFilter } from './auth/filters/http-exception.filter';
 import { DatabaseExceptionFilter } from './auth/filters/database-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { skipThrottleForInternal } from './common/internal-request';
 
 @Module({
   imports: [
@@ -28,15 +29,19 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
       isGlobal: true,
       envFilePath: ['.env'],
     }),
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        // Global guard: 120 requests / minute per IP. Login endpoints
-        // override this with a much tighter limit (@Throttle on the route).
-        ttl: 60_000,
-        limit: 120,
-      },
-    ]),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          name: 'default',
+          // Global guard: 120 requests / minute per visitor IP (req.ip — see
+          // `trust proxy` in main.ts). Login endpoints override this with a
+          // much tighter limit (@Throttle on the route).
+          ttl: 60_000,
+          limit: 120,
+        },
+      ],
+      skipIf: skipThrottleForInternal,
+    }),
     DatabaseModule,
     JwtManagerModule,
     AuthModule,
