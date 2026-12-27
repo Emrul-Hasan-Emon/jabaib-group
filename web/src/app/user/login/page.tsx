@@ -75,12 +75,7 @@ export default function UserLoginPage() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-      <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />
-        or continue with
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      <SocialLoginButtons />
+      <SocialLoginButtons divider="or continue with" />
     </AuthShell>
   );
 }

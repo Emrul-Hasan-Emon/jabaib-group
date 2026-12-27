@@ -87,27 +87,42 @@ export function AuthShell({
   );
 }
 
-/** Social login buttons — OAuth providers land in the auth phase. */
-export function SocialLoginButtons() {
+/**
+ * Google / Facebook sign-in is not built yet (the API has no OAuth routes),
+ * so the buttons stay hidden: shown, they only popped up "arrives with the
+ * OAuth phase". Flip this once the providers are wired up.
+ */
+const SOCIAL_LOGIN_ENABLED = false;
+
+/** Social login buttons, with the "or continue with" divider above them. */
+export function SocialLoginButtons({ divider }: { divider: string }) {
+  if (!SOCIAL_LOGIN_ENABLED) return null;
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <button
-        type="button"
-        onClick={() => alert('Google sign-in arrives with the OAuth phase.')}
-        className="flex items-center justify-center gap-2 rounded-full border border-border bg-card py-2.5 text-sm font-medium text-foreground transition hover:bg-muted"
-      >
-        <GoogleIcon />
-        Google
-      </button>
-      <button
-        type="button"
-        onClick={() => alert('Facebook sign-in arrives with the OAuth phase.')}
-        className="flex items-center justify-center gap-2 rounded-full border border-border bg-card py-2.5 text-sm font-medium text-foreground transition hover:bg-muted"
-      >
-        <FacebookIcon />
-        Facebook
-      </button>
-    </div>
+    <>
+      <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+        <span className="h-px flex-1 bg-border" />
+        {divider}
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => alert('Google sign-in arrives with the OAuth phase.')}
+          className="flex items-center justify-center gap-2 rounded-full border border-border bg-card py-2.5 text-sm font-medium text-foreground transition hover:bg-muted"
+        >
+          <GoogleIcon />
+          Google
+        </button>
+        <button
+          type="button"
+          onClick={() => alert('Facebook sign-in arrives with the OAuth phase.')}
+          className="flex items-center justify-center gap-2 rounded-full border border-border bg-card py-2.5 text-sm font-medium text-foreground transition hover:bg-muted"
+        >
+          <FacebookIcon />
+          Facebook
+        </button>
+      </div>
+    </>
   );
 }
 

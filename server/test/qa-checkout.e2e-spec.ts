@@ -39,6 +39,7 @@ import {
   ProductSKU,
   ProductSKUVariant,
   ShippingZone,
+  User,
 } from '../src/database/entities';
 import { AdminUserRoleEnum } from '../src/database/enums/user-type.enum';
 import {
@@ -460,6 +461,74 @@ describe('QA — cart and checkout', () => {
   });
 
   // -------------------------------------------------------- guest cart --
+
+  describe('customer phone numbers', () => {
+    it('treats every spelling of a number as the same customer', async () => {
+      const first = await call('post', '/v1/user/auth/register', null, {
+        name: 'Phone Spelling',
+        phone: '+880 1555-000111',
+        password: 'Secret@123',
+      });
+      expect(first.status).toBe(201);
+      const row = await ds
+        .getRepository(User)
+        .findOneByOrFail({ name: 'Phone Spelling' });
+      expect(row.phone).toBe('01555000111');
+
+      // the same number in another spelling is not a second account
+      const again = await call('post', '/v1/user/auth/register', null, {
+        name: 'Phone Spelling 2',
+        phone: '8801555000111',
+        password: 'Secret@123',
+      });
+      expect(again.status).toBe(400);
+      expect(again.body.message).toMatch(/phone is already registered/);
+
+      for (const emailOrPhone of [
+        '01555000111',
+        '+8801555000111',
+        '+880 1555-000111',
+      ]) {
+        const login = await call('post', '/v1/user/auth/login', null, {
+          emailOrPhone,
+          password: 'Secret@123',
+        });
+        expect(login.status).toBe(200);
+      }
+    });
+
+    it('signs in twice in the same second (double click, two devices)', async () => {
+      const body = { emailOrPhone: '01555000111', password: 'Secret@123' };
+      const [a, b] = await Promise.all([
+        call('post', '/v1/user/auth/login', null, body),
+        call('post', '/v1/user/auth/login', null, body),
+      ]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect(a.body.refreshToken).not.toBe(b.body.refreshToken);
+    });
+
+    it('still signs in a customer saved with +88 before normalising', async () => {
+      await call('post', '/v1/user/auth/register', null, {
+        name: 'Legacy Phone',
+        phone: '01555000222',
+        password: 'Secret@123',
+      });
+      await ds
+        .getRepository(User)
+        .update({ name: 'Legacy Phone' }, { phone: '+8801555000222' });
+      const login = await call('post', '/v1/user/auth/login', null, {
+        emailOrPhone: '01555000222',
+        password: 'Secret@123',
+      });
+      expect(login.status).toBe(200);
+      const dupe = await call('post', '/v1/user/auth/register', null, {
+        name: 'Legacy Phone 2',
+        phone: '01555000222',
+        password: 'Secret@123',
+      });
+      expect(dupe.status).toBe(400);
+    });
+  });
 
   describe('guest cart', () => {
     const G = 'qa-guest-session-aaaa';

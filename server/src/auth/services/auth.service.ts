@@ -5,6 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { In } from 'typeorm';
+import { bdPhoneVariants } from '../../common/validators/is-bd-phone';
 import { DatabaseService } from '../../database/database.service';
 import { AdminUser } from '../../database/entities/admin-user.entity';
 import { User } from '../../database/entities/user.entity';
@@ -48,8 +50,13 @@ export class AuthService {
     password: string,
     loginDetails?: LoginDetails,
   ) {
+    // Any spelling of a phone number signs in (01…, +8801…, with spaces).
+    const phones = bdPhoneVariants(emailOrPhone);
     const user = await this.database.user.findOne({
-      where: [{ email: emailOrPhone }, { phone: emailOrPhone }],
+      where: [
+        { email: emailOrPhone },
+        { phone: phones.length ? In(phones) : emailOrPhone },
+      ],
     });
     if (
       !user ||
@@ -70,7 +77,7 @@ export class AuthService {
     const dupes = await this.database.user.find({
       where: [
         ...(dto.email ? [{ email: dto.email }] : []),
-        ...(dto.phone ? [{ phone: dto.phone }] : []),
+        ...(dto.phone ? [{ phone: In(bdPhoneVariants(dto.phone)) }] : []),
       ],
     });
     if (dupes.length > 0) {
@@ -96,10 +103,10 @@ export class AuthService {
   async updateProfile(payload: JwtPayload, dto: UpdateProfileDto) {
     const user = await this.requireUser(payload.id);
     if (dto.phone && dto.phone !== user.phone) {
-      const clash = await this.database.user.findOne({
-        where: { phone: dto.phone },
+      const holders = await this.database.user.find({
+        where: { phone: In(bdPhoneVariants(dto.phone)) },
       });
-      if (clash && clash.id !== user.id) {
+      if (holders.some((h) => h.id !== user.id)) {
         throw new BadRequestException('That phone number is already in use');
       }
       user.phone = dto.phone;

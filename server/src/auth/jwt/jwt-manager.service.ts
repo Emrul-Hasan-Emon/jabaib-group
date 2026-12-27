@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -30,6 +31,10 @@ export class JwtManagerService {
         id: payload.id,
         type: payload.type,
         tokenVersion: 'refresh',
+        // Tokens are stored in a unique column, and two signed for the same
+        // user in the same second would otherwise be byte-identical (double
+        // click, two devices, sign-in right after sign-up) and fail with 409.
+        jti: randomUUID(),
       },
       {
         expiresIn: (this.configService.get<string>('JWT_REFRESH_DURATION') ??

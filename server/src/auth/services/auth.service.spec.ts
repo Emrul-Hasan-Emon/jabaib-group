@@ -110,17 +110,20 @@ describe('AuthService (customer register/profile/password)', () => {
     });
 
     it('rejects a phone already used by another user (400)', async () => {
-      db.user.findOne
-        .mockResolvedValueOnce({
-          id: 7,
-          name: 'Me',
-          phone: '01700000009',
-          isActive: true,
-        }) // the caller
-        .mockResolvedValueOnce({ id: 99, phone: '01800000009' }); // the clash
+      db.user.findOne.mockResolvedValueOnce({
+        id: 7,
+        name: 'Me',
+        phone: '01700000009',
+        isActive: true,
+      }); // the caller
+      // the clash, saved before phones were normalised
+      db.user.find.mockResolvedValueOnce([{ id: 99, phone: '+8801800000009' }]);
       await expect(
         service.updateProfile(userCtx, { phone: '01800000009' }),
       ).rejects.toThrow(BadRequestException);
+      expect(db.user.find).toHaveBeenCalledWith({
+        where: { phone: expect.anything() },
+      });
     });
   });
 

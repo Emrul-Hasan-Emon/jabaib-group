@@ -100,12 +100,7 @@ export default function UserRegisterPage() {
           By continuing you agree to Jabaib&apos;s terms and privacy policy.
         </p>
       </form>
-      <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />
-        or sign up with
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      <SocialLoginButtons />
+      <SocialLoginButtons divider="or sign up with" />
     </AuthShell>
   );
 }

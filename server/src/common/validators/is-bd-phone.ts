@@ -1,10 +1,13 @@
+import { applyDecorators } from '@nestjs/common';
+import { Transform } from 'class-transformer';
 import { ValidateBy, ValidationOptions, buildMessage } from 'class-validator';
 
 /**
  * A Bangladeshi mobile number: 01[3-9] and 8 more digits, optionally
  * prefixed with 88 / +88. Spaces and dashes are allowed (they are how people
- * write numbers) and ignored. Only the format is checked: the value is stored
- * as sent, so numbers already saved keep matching for phone sign-in.
+ * write numbers) and ignored. A valid number is stored as 01XXXXXXXXX, so
+ * "+880 1711-000001" and "01711000001" are the same customer; rows saved
+ * before this in another spelling are still found via bdPhoneVariants().
  */
 export const BD_PHONE_PATTERN = /^(?:\+?88)?01[3-9]\d{8}$/;
 
@@ -15,7 +18,30 @@ export function isBdPhone(value: unknown): boolean {
   );
 }
 
+/** 01XXXXXXXXX for a valid number; anything else is returned unchanged. */
+export function normalizeBdPhone<T>(value: T): T | string {
+  if (!isBdPhone(value)) return value;
+  return (value as string).replace(/[\s-]/g, '').replace(/^\+?88/, '');
+}
+
+/**
+ * The spellings a number may have been saved under before normalising:
+ * the input as typed plus 01…, 8801… and +8801…. Empty for an invalid number.
+ */
+export function bdPhoneVariants(value: string): string[] {
+  if (!isBdPhone(value)) return [];
+  const local = normalizeBdPhone(value);
+  return [...new Set([value, local, `88${local}`, `+88${local}`])];
+}
+
 export function IsBdPhone(options?: ValidationOptions): PropertyDecorator {
+  return applyDecorators(
+    Transform(({ value }: { value: unknown }) => normalizeBdPhone(value)),
+    IsBdPhoneFormat(options),
+  );
+}
+
+function IsBdPhoneFormat(options?: ValidationOptions): PropertyDecorator {
   return ValidateBy(
     {
       name: 'isBdPhone',
