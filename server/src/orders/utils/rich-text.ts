@@ -45,32 +45,49 @@ const VOID_CONTENT = /<(script|style|iframe|object|embed)\b[\s\S]*?<\/\1\s*>/gi;
 export function sanitizeRichText(input: string | null | undefined): string {
   if (!input) return '';
 
-  let html = String(input);
+  // NUL is reserved below as the placeholder delimiter for vetted tags.
+  let html = String(input).replace(/\u0000/g, '');
   html = html.replace(VOID_CONTENT, '');
   html = html.replace(/<!--[\s\S]*?-->/g, '');
   // Any other comment variant / stray markup is dropped by the tag pass below.
   html = html.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
 
+  // Rebuild every recognised tag from the allow-list and park it behind a
+  // placeholder. Whatever markup the tag regex could NOT parse (e.g. an
+  // unbalanced quote inside a tag, which browsers still happily parse as an
+  // element) must never reach the output raw, so every remaining `<` / `>`
+  // is escaped to text before the vetted tags are put back.
+  const vetted: string[] = [];
   html = html.replace(
     /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g,
-    (match, closing: string, rawName: string, rawAttrs: string) => {
-      const name = rawName.toLowerCase();
-      if (!ALLOWED_TAGS.has(name)) return ''; // drop the tag, keep the text
-      if (closing) return `</${name}>`;
-
-      const allowed = ALLOWED_ATTRS[name];
-      if (!allowed) return `<${name}>`;
-
-      const attrs = filterAttributes(rawAttrs, allowed);
-      if (name === 'a') {
-        // Outbound links always open safely.
-        attrs.push('target="_blank"', 'rel="noopener noreferrer"');
-      }
-      return `<${name}${attrs.map((a) => ` ${a}`).join('')}>`;
+    (_match, closing: string, rawName: string, rawAttrs: string) => {
+      const tag = rebuildTag(closing, rawName, rawAttrs);
+      if (!tag) return ''; // drop the tag, keep the text
+      vetted.push(tag);
+      return `\u0000${vetted.length - 1}\u0000`;
     },
   );
+  html = html.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  html = html.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => vetted[Number(i)]);
 
   return html.trim();
+}
+
+/** The allow-listed form of one tag, or '' when the tag is not allowed. */
+function rebuildTag(closing: string, rawName: string, rawAttrs: string) {
+  const name = rawName.toLowerCase();
+  if (!ALLOWED_TAGS.has(name)) return '';
+  if (closing) return `</${name}>`;
+
+  const allowed = ALLOWED_ATTRS[name];
+  if (!allowed) return `<${name}>`;
+
+  const attrs = filterAttributes(rawAttrs, allowed);
+  if (name === 'a') {
+    // Outbound links always open safely.
+    attrs.push('target="_blank"', 'rel="noopener noreferrer"');
+  }
+  return `<${name}${attrs.map((a) => ` ${a}`).join('')}>`;
 }
 
 function filterAttributes(
