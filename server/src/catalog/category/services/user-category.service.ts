@@ -24,18 +24,52 @@ export class UserCategoryService {
     if (parentId === 'null') where.parentId = IsNull();
     else if (parentId !== undefined) where.parentId = Number(parentId);
 
-    return this.database.category.find({
-      where,
-      relations: { parent: true },
-      order: { sortOrder: 'ASC', id: 'ASC' },
+    const [rows, visible] = await Promise.all([
+      this.database.category.find({
+        where,
+        relations: { parent: true },
+        order: { sortOrder: 'ASC', id: 'ASC' },
+      }),
+      this.visibleIds(),
+    ]);
+    return rows.filter((c) => visible.has(c.id));
+  }
+
+  /**
+   * Ids of categories a customer may see: active AND every ancestor active.
+   * Deactivating "Men" therefore hides the whole "Men > Shirts" branch
+   * instead of promoting "Shirts" to a root. A parent that was deleted
+   * does not hide its children (they surface as roots, as before).
+   */
+  private async visibleIds(): Promise<Set<number>> {
+    const all = await this.database.category.find({
+      select: { id: true, parentId: true, isActive: true },
     });
+    const byId = new Map(all.map((c) => [c.id, c]));
+    const memo = new Map<number, boolean>();
+    const isVisible = (id: number, depth = 0): boolean => {
+      const cached = memo.get(id);
+      if (cached !== undefined) return cached;
+      const c = byId.get(id);
+      let visible = !!c && c.isActive;
+      if (visible && c!.parentId != null && byId.has(c!.parentId)) {
+        // depth guard: a corrupt parent cycle is treated as hidden.
+        visible = depth < all.length && isVisible(c!.parentId, depth + 1);
+      }
+      memo.set(id, visible);
+      return visible;
+    };
+    return new Set(all.filter((c) => isVisible(c.id)).map((c) => c.id));
   }
 
   async tree(): Promise<CategoryNode[]> {
-    const all = await this.database.category.find({
-      where: { isActive: true },
-      order: { sortOrder: 'ASC', id: 'ASC' },
-    });
+    const visible = await this.visibleIds();
+    const all = (
+      await this.database.category.find({
+        where: { isActive: true },
+        order: { sortOrder: 'ASC', id: 'ASC' },
+      })
+    ).filter((c) => visible.has(c.id));
     const counts = await this.productCounts();
 
     const byId = new Map<number, CategoryNode>();
