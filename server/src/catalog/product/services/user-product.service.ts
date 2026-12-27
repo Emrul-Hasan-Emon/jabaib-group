@@ -6,6 +6,7 @@ import {
   getPaginateData,
 } from '../../../common/decorators/pagination-params';
 import { Product } from '../../../database/entities/product.entity';
+import { ProductSKU } from '../../../database/entities/product-sku.entity';
 import { pricingFromSkus, productToSummary } from '../utils/product-summary';
 import { UserCategoryService } from '../../category/services/user-category.service';
 
@@ -179,8 +180,7 @@ export class UserProductService {
         skus: { skuVariants: { attribute: true, attributeValue: true } },
       },
     });
-    if (!product) return null;
-    return { ...product, pricing: pricingFromSkus(product.skus ?? []) };
+    return product ? toStorefrontDetail(product) : null;
   }
 
   async findBySlug(slug: string) {
@@ -193,8 +193,7 @@ export class UserProductService {
         skus: { skuVariants: { attribute: true, attributeValue: true } },
       },
     });
-    if (!product) return null;
-    return { ...product, pricing: pricingFromSkus(product.skus ?? []) };
+    return product ? toStorefrontDetail(product) : null;
   }
 
   private buildWhere(
@@ -296,4 +295,25 @@ export class UserProductService {
 
     return getPaginateData(items.map(productToSummary), count, pagination);
   }
+}
+
+/**
+ * Storefront product detail: only ACTIVE SKUs and media reach customers,
+ * and the admin-only buying price is stripped from every SKU.
+ */
+function toStorefrontDetail(product: Product) {
+  const skus = (product.skus ?? [])
+    .filter((sku) => sku.isActive)
+    .map((sku) => {
+      const publicSku: Partial<ProductSKU> = { ...sku };
+      delete publicSku.myBuyingPrice;
+      return publicSku;
+    });
+  const media = (product.media ?? []).filter((m) => m.isActive);
+  return {
+    ...product,
+    skus,
+    media,
+    pricing: pricingFromSkus(product.skus ?? []),
+  };
 }

@@ -126,7 +126,9 @@ export function pricingFromSkus(skus: ProductSKU[]) {
 export function productToSummary(product: Product): ProductSummary {
   const skus = product.skus ?? [];
   const pricing = pricingFromSkus(skus);
-  const primary = (product.media ?? []).find((m) => m.isPrimary);
+  const primary = (product.media ?? []).find(
+    (m) => m.isPrimary && m.isActive !== false,
+  );
   return {
     id: product.id,
     name: product.name,
