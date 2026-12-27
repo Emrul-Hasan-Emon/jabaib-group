@@ -6,6 +6,7 @@ import {
   IsString,
   MaxLength,
   Min,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -13,6 +14,7 @@ export class CreateAttributeValueDto {
   @ApiProperty()
   @IsString()
   @MaxLength(250)
+  @Matches(/\S/, { message: 'name must not be empty' })
   name: string;
 
   @ApiPropertyOptional()

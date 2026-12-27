@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -12,6 +13,7 @@ export class CreateProductDto {
   @ApiProperty()
   @IsString()
   @MaxLength(250)
+  @Matches(/\S/, { message: 'name must not be empty' })
   name: string;
 
   @ApiPropertyOptional()
