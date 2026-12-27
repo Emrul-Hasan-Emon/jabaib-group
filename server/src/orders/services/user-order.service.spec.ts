@@ -74,10 +74,17 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
         return withId;
       }),
       findOne: jest.fn(async () => null),
-      find: jest.fn(async () => [
-        { productSKUId: 21, quantity: 2 },
-        { productSKUId: 22, quantity: 1 },
-      ]),
+      // order lines (stock restore) or, inside a return request, the
+      // returns re-read under the order lock
+      find: jest.fn(async (entity: any) =>
+        entity?.name === 'OrderReturn'
+          ? db.orderReturn.find()
+          : [
+              { productSKUId: 21, quantity: 2 },
+              { productSKUId: 22, quantity: 1 },
+            ],
+      ),
+      query: jest.fn(async () => []),
       increment: jest.fn(async () => ({ affected: 1 })),
       // compare-and-set status update (transitionOrder)
       updates: [] as any[],
@@ -402,6 +409,35 @@ describe('UserOrderService (my orders, cancel, returns)', () => {
       await expect(
         service.requestReturn(USER, 1, { reason: 'x', items: [] }),
       ).rejects.toThrow(/at least one item/i);
+    });
+
+    it('requires a non-blank reason', async () => {
+      db.order.findOne.mockResolvedValue(order({ status: 'delivered' }));
+      await expect(
+        service.requestReturn(USER, 1, {
+          reason: '   ',
+          items: [{ orderItemId: 4, quantity: 1 }],
+        }),
+      ).rejects.toThrow(/why you are returning/i);
+    });
+
+    it('refuses when another return was opened meanwhile (checked under lock)', async () => {
+      db.order.findOne.mockResolvedValue(order({ status: 'delivered' }));
+      db.orderReturn.find
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ status: 'requested', items: [] }]);
+      await expect(
+        service.requestReturn(USER, 1, {
+          reason: 'Wrong size',
+          items: [{ orderItemId: 4, quantity: 1 }],
+        }),
+      ).rejects.toThrow(/already open/i);
+      const manager = (db as any).__manager;
+      expect(manager.query).toHaveBeenCalledWith(
+        expect.stringMatching(/FOR UPDATE/),
+        [1],
+      );
+      expect(manager.save).not.toHaveBeenCalled();
     });
   });
 });

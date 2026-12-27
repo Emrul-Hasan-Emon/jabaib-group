@@ -248,6 +248,10 @@ export class UserOrderService {
     if (!dto.items?.length) {
       throw new BadRequestException('Select at least one item to return');
     }
+    const reason = dto.reason?.trim();
+    if (!reason) {
+      throw new BadRequestException('Tell us why you are returning the items');
+    }
 
     const alreadyReturned = new Map<number, number>();
     for (const r of existingReturns) {
@@ -289,6 +293,21 @@ export class UserOrderService {
     );
 
     const created = await this.database.transaction(async (manager) => {
+      // Serialise return requests per order: lock the order row, then re-check
+      // for an open return. Without this, two simultaneous submits (double
+      // tap) both passed the check above and opened two returns.
+      await manager.query('SELECT id FROM "order" WHERE id = $1 FOR UPDATE', [
+        id,
+      ]);
+      const current = await manager.find(OrderReturn, {
+        where: { orderId: id },
+      });
+      if (current.length !== existingReturns.length) {
+        throw new BadRequestException(
+          'A return request is already open for this order',
+        );
+      }
+
       const returnNumber = await this.nextReturnNumber(manager);
       const ret = await manager.save(
         manager.create(OrderReturn, {
@@ -296,7 +315,7 @@ export class UserOrderService {
           orderId: id,
           userId: user.id,
           status: OrderReturnStatus.REQUESTED,
-          reason: dto.reason.trim(),
+          reason,
           refundAmount,
           refundMethod: order.paymentMethod,
           media: dto.media?.length ? dto.media : undefined,
