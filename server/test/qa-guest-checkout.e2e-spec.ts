@@ -266,10 +266,7 @@ describe('QA — guest checkout', () => {
         discountAmount: 0,
         total: 4060,
       });
-      expect(res.body.items.map((i: any) => i.skuLabel)).toEqual([
-        'M',
-        'L',
-      ]);
+      expect(res.body.items.map((i: any) => i.skuLabel)).toEqual(['M', 'L']);
     });
 
     it('merges the same SKU sent twice into one line', async () => {
@@ -324,6 +321,19 @@ describe('QA — guest checkout', () => {
       const saved = await preview(body({ addressId: 1 }));
       expect(saved.status).toBe(400);
       expect(saved.body.message).toMatch(/delivery address/);
+    });
+
+    it('needs a Bangladeshi mobile number to reach the customer', async () => {
+      for (const phone of ['12345', '01212345678', '0171234567']) {
+        const res = await preview(body({ phone }));
+        expect(res.status).toBe(400);
+        expect(JSON.stringify(res.body.message)).toMatch(
+          /valid Bangladeshi mobile/,
+        );
+      }
+      for (const phone of ['+8801712345678', '01712-345678']) {
+        expect((await preview(body({ phone }))).status).toBe(200);
+      }
     });
 
     it('rejects a district from another division', async () => {

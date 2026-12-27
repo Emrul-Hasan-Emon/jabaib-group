@@ -15,6 +15,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { DeliveryType } from '../../database/enums/enums';
+import { IsBdPhone } from '../../common/validators/is-bd-phone';
 
 /** Either an addressId from the address book, or the fields inline. */
 export class CheckoutDto {
@@ -36,6 +37,7 @@ export class CheckoutDto {
   @IsOptional()
   @IsString()
   @MaxLength(20)
+  @IsBdPhone()
   phone?: string;
 
   @ApiPropertyOptional({ example: 'House 12, Road 5, Dhanmondi' })

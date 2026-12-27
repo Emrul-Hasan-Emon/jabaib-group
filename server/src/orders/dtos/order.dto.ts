@@ -14,6 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { DeliveryType, OrderStatus } from '../../database/enums/enums';
+import { IsBdPhone } from '../../common/validators/is-bd-phone';
 
 export class UpdateOrderStatusDto {
   @IsIn(Object.values(OrderStatus))
@@ -88,6 +89,7 @@ export class CreateOrderDto {
   @IsOptional()
   @IsString()
   @MaxLength(20)
+  @IsBdPhone()
   phone?: string;
 
   @IsOptional()

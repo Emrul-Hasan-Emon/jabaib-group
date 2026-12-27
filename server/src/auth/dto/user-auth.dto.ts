@@ -6,6 +6,7 @@ import {
   IsString,
   MinLength,
 } from 'class-validator';
+import { IsBdPhone } from '../../common/validators/is-bd-phone';
 
 /** Customer self-registration — phone OR email is required, not both. */
 export class RegisterUserDto {
@@ -23,6 +24,7 @@ export class RegisterUserDto {
   @ApiProperty({ example: '01712345678', required: false })
   @IsString()
   @IsOptional()
+  @IsBdPhone()
   phone?: string;
 
   @ApiProperty({ example: 'Secret@123', minLength: 6 })
@@ -41,5 +43,6 @@ export class UpdateProfileDto {
   @ApiProperty({ example: '01812345678', required: false })
   @IsString()
   @IsOptional()
+  @IsBdPhone()
   phone?: string;
 }

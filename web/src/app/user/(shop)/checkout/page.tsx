@@ -31,6 +31,7 @@ import {
   type SavedAddress,
 } from "@/lib/commerce-api";
 import { formatTaka, mediaUrl } from "@/lib/media-url";
+import { isBdPhone } from "@/lib/phone";
 
 const DELIVERY_TYPES = [
   { value: "inside_dhaka", label: "Inside Dhaka", hint: "Usually 2 days" },
@@ -209,7 +210,12 @@ function CheckoutForm() {
     gatewayId != null &&
     (authed && addressMode === "saved"
       ? addressId != null
-      : Boolean(inline.recipientName && inline.phone && inline.address));
+      : Boolean(
+          inline.recipientName && isBdPhone(inline.phone) && inline.address,
+        ));
+  // Only once they have typed something that can't become a valid number.
+  const phoneInvalid =
+    inline.phone.replace(/[\s-]/g, "").length >= 11 && !isBdPhone(inline.phone);
 
   const payloadKey = JSON.stringify(payload);
   const guestItemsKey = JSON.stringify(guestItems);
@@ -442,6 +448,12 @@ function CheckoutForm() {
                     label={t("Phone")}
                     value={inline.phone}
                     onChange={(v) => setInline({ ...inline, phone: v })}
+                    placeholder="01XXXXXXXXX"
+                    error={
+                      phoneInvalid
+                        ? t("Enter a valid mobile number, e.g. 01712345678")
+                        : undefined
+                    }
                   />
                   <div className="sm:col-span-2">
                     <Field
@@ -887,11 +899,13 @@ function Field({
   value,
   onChange,
   placeholder,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  error?: string;
 }) {
   return (
     <label className="block">
@@ -902,8 +916,10 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary"
+        aria-invalid={error ? true : undefined}
+        className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary ${error ? "border-badge-red" : "border-border"}`}
       />
+      {error && <span className="mt-1 block text-xs text-badge-red">{error}</span>}
     </label>
   );
 }

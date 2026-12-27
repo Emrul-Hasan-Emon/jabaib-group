@@ -9,6 +9,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { AddressType } from '../../database/enums/enums';
+import { IsBdPhone } from '../../common/validators/is-bd-phone';
 
 export class CreateAddressDto {
   @ApiProperty({ example: 'Rafi Ahmed' })
@@ -19,6 +20,7 @@ export class CreateAddressDto {
   @ApiProperty({ example: '01712345678' })
   @IsString()
   @IsNotEmpty({ message: 'Phone is required' })
+  @IsBdPhone()
   phone: string;
 
   @ApiProperty({ example: 'House 12, Road 5, Dhanmondi' })
@@ -64,6 +66,7 @@ export class UpdateAddressDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @IsBdPhone()
   phone?: string;
 
   @ApiPropertyOptional({ example: 'House 12, Road 5, Dhanmondi' })

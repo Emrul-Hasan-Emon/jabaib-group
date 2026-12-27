@@ -920,6 +920,23 @@ describe('QA — cart and checkout', () => {
       expect(res.status).toBe(400);
     });
 
+    it('refuses an address-book phone that is not a mobile number', async () => {
+      const bad = await call('post', '/v1/user/address', u1, {
+        ...inline,
+        phone: '12345',
+      });
+      expect(bad.status).toBe(400);
+      const saved = await call('post', '/v1/user/address', u1, inline);
+      expect(saved.status).toBe(201);
+      const edit = await call(
+        'patch',
+        `/v1/user/address/${saved.body.id}`,
+        u1,
+        { phone: '0171' },
+      );
+      expect(edit.status).toBe(400);
+    });
+
     it('quotes shipping by delivery type', async () => {
       const inside = await preview(u1, codPayload());
       const outside = await preview(
