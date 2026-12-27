@@ -212,6 +212,33 @@ export class UserCheckoutService {
         );
       }
 
+      // Consume the coupon under its row lock so concurrent orders cannot
+      // exceed the global or per-customer limit checked above.
+      if (couponRow && couponCheck) {
+        const used = await manager
+          .createQueryBuilder()
+          .update(Coupon)
+          .set({ usedCount: () => '"usedCount" + 1' })
+          .where('id = :id', { id: couponRow.id })
+          .andWhere('("usageLimit" = 0 OR "usedCount" < "usageLimit")')
+          .execute();
+        if (!used.affected) {
+          throw new BadRequestException(
+            'This coupon has reached its usage limit',
+          );
+        }
+        if (couponRow.perUserLimit > 0) {
+          const mine = await manager.count(CouponHistoryLog, {
+            where: { couponId: couponRow.id, userId: user.id },
+          });
+          if (mine >= couponRow.perUserLimit) {
+            throw new BadRequestException(
+              'You have already used this coupon the maximum number of times',
+            );
+          }
+        }
+      }
+
       const orderNumber = await nextOrderNumber(manager);
       const order = await manager.save(
         manager.create(Order, {
@@ -334,7 +361,6 @@ export class UserCheckoutService {
             creatorType: 'user',
           }),
         );
-        await manager.increment(Coupon, { id: couponRow.id }, 'usedCount', 1);
       }
 
       return order.id;

@@ -396,12 +396,8 @@ describe('UserCheckoutService (totals + atomic order placement)', () => {
           orderTotal: 1860,
         }),
       );
-      expect((db as any).__manager.increment).toHaveBeenCalledWith(
-        expect.anything(),
-        { id: 1 },
-        'usedCount',
-        1,
-      );
+      // usedCount moves through the guarded (limit-checked) UPDATE
+      expect((db as any).__manager.updated).toContain('Coupon');
     });
 
     it('empties the cart only after a successful write', async () => {
