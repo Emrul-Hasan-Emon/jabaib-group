@@ -9,6 +9,9 @@ import { ProductMedia } from '../../../database/entities/product-media.entity';
  */
 export function isDiscountActive(sku: ProductSKU): boolean {
   if (sku.discountedPrice == null) return false;
+  // A SKU saved without a discount stores discountedPrice = price; that is
+  // not a sale and must not produce a strikethrough or a "% off" badge.
+  if (Number(sku.discountedPrice) >= Number(sku.price ?? 0)) return false;
   const now = Date.now();
   if (
     sku.discountedPriceStartDate &&
@@ -71,7 +74,12 @@ export interface ProductSummary {
   priceFrom: number;
   /** Highest effective price across active SKUs. */
   priceTo: number;
-  /** Highest original price across SKUs with a live discount, for strikethrough. */
+  /**
+   * Original price of the SKU that sets `priceFrom`, when that SKU is on a
+   * live discount — the strikethrough shown next to `priceFrom`. Null when the
+   * cheapest SKU is not discounted, so a card never pairs one SKU's sale
+   * price with another SKU's original price.
+   */
   compareAtFrom: number | null;
   hasDiscount: boolean;
   inStock: boolean;
@@ -106,15 +114,21 @@ export function skuSummaries(skus: ProductSKU[]): SkuSummary[] {
 /** Price range + discount flags computed from the product's SKUs. */
 export function pricingFromSkus(skus: ProductSKU[]) {
   const active = skus.filter((s) => s.isActive);
-  const prices = active.map(effectiveSkuPrice).filter((p) => p > 0);
-  const discounts = active
-    .filter((s) => isDiscountActive(s) && s.discountedPrice != null)
-    .map((s) => s.price ?? 0);
+  const priced = active
+    .map((s) => ({ sku: s, price: effectiveSkuPrice(s) }))
+    .filter((p) => p.price > 0);
+  const prices = priced.map((p) => p.price);
+  const priceFrom = prices.length ? Math.min(...prices) : 0;
+  // Of the SKUs selling at priceFrom, prefer a discounted one for the
+  // strikethrough (highest original price, i.e. the biggest real saving).
+  const fromOriginals = priced
+    .filter((p) => p.price === priceFrom && isDiscountActive(p.sku))
+    .map((p) => Number(p.sku.price ?? 0));
   return {
-    priceFrom: prices.length ? Math.min(...prices) : 0,
+    priceFrom,
     priceTo: prices.length ? Math.max(...prices) : 0,
-    compareAtFrom: discounts.length ? Math.max(...discounts) : null,
-    hasDiscount: prices.length > 0 && discounts.length > 0,
+    compareAtFrom: fromOriginals.length ? Math.max(...fromOriginals) : null,
+    hasDiscount: priced.some((p) => isDiscountActive(p.sku)),
     inStock: active.some((s) => s.quantity > 0),
   };
 }

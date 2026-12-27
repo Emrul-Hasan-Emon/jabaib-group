@@ -113,7 +113,9 @@ describe('UserProductService (storefront catalog)', () => {
       const item = result.data[0];
       expect(item.priceFrom).toBe(800);
       expect(item.priceTo).toBe(900); // discounted sku sells at 900
-      expect(item.compareAtFrom).toBe(1200);
+      // The cheapest SKU (800) is not discounted, so no strikethrough: 1200
+      // belongs to a different SKU and would show a false "% off".
+      expect(item.compareAtFrom).toBeNull();
       expect(item.hasDiscount).toBe(true);
       expect(item.inStock).toBe(true);
       expect(item).not.toHaveProperty('myBuyingPrice');
