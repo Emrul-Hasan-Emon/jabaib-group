@@ -49,6 +49,7 @@ export class AdminSkuService {
     if (!product) throw new BadRequestException('Product not found');
 
     await this.validateVariants(dto.variants);
+    await this.ensureUniqueCombination(productId, dto.variants);
     this.validateDiscount(dto);
 
     const sku = await this.dataSource.transaction(async (manager) => {
@@ -194,6 +195,32 @@ export class AdminSkuService {
           `Attribute value "${value.name}" is inactive`,
         );
       }
+    }
+  }
+
+  /**
+   * Two SKUs of one product must not describe the same variant (e.g. two
+   * "Size=M / Color=Red" rows): the storefront could never tell them apart.
+   */
+  private async ensureUniqueCombination(
+    productId: number,
+    variants: SkuVariantPairDto[],
+  ) {
+    const key = (pairs: { attributeId: number; attributeValueId: number }[]) =>
+      pairs
+        .map((p) => `${p.attributeId}:${p.attributeValueId}`)
+        .sort()
+        .join('|');
+    const wanted = key(variants);
+    const existing = await this.database.productSKU.find({
+      where: { productId },
+      relations: { skuVariants: true },
+    });
+    const clash = existing.find((sku) => key(sku.skuVariants ?? []) === wanted);
+    if (clash) {
+      throw new BadRequestException(
+        `SKU ${clash.sku} already has this attribute combination`,
+      );
     }
   }
 
