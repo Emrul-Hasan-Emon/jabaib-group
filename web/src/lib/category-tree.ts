@@ -11,6 +11,7 @@ export interface CategoryTree {
   id: number;
   name: string;
   parentId: number | null;
+  isActive?: boolean;
   childrenNodes?: CategoryTree[];
 }
 
@@ -20,6 +21,7 @@ export interface FlatCategory {
   parentId: number | null;
   /** Name of the direct parent (null for roots) — for "Parent / Child" labels. */
   parentName: string | null;
+  isActive?: boolean;
 }
 
 /** Flatten a nested category tree into a depth-first flat list in tree order. */
@@ -31,6 +33,7 @@ export function flattenCategoryTree(nodes: CategoryTree[]): FlatCategory[] {
       name: node.name,
       parentId: node.parentId ?? null,
       parentName,
+      isActive: node.isActive,
     });
     for (const child of node.childrenNodes ?? []) walk(child, node.name);
   };
