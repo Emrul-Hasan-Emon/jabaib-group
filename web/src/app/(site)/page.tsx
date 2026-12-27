@@ -13,7 +13,7 @@ import {
 import { useLocale } from '@/lib/locale';
 import { mediaUrl } from '@/lib/media-url';
 import { storefront, type Banner, type HomepageSection, type CategoryNode, type ProductSummary } from '@/lib/storefront';
-import { BannerHero } from '@/components/storefront/BannerHero';
+import { BannerHero, normalizeLink } from '@/components/storefront/BannerHero';
 import { CategoryRail } from '@/components/storefront/CategoryRail';
 import { ProductShelf } from '@/components/storefront/ProductShelf';
 import { SectionHeader, ProductGridSkeleton } from '@/components/storefront/SectionHeader';
@@ -34,7 +34,8 @@ export default function HomeContent() {
     (async () => {
       try {
         const [b, s, c] = await Promise.all([
-          storefront.banners('hero'),
+          // All positions: hero slides AND the side promo are picked below.
+          storefront.banners(),
           storefront.homepageSections(),
           storefront.categoryTree(),
         ]);
@@ -167,14 +168,15 @@ function FeaturedFallback() {
 
 function PromoBanner({ banner }: { banner: Banner }) {
   const { t } = useLocale();
-  const image = mediaUrl(banner.mobileImageUrl ?? banner.imageUrl);
+  const image = mediaUrl(banner.mobileImageUrl || banner.imageUrl);
   return (
     <Link
-      href={banner.linkUrl ?? '/user/shop'}
+      href={normalizeLink(banner.linkUrl) ?? '/user/shop'}
       className="relative block overflow-hidden rounded-2xl"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
+        src={image}
         alt={banner.title}
         className="aspect-[2/1] w-full object-cover sm:aspect-[4/1]"
       />
