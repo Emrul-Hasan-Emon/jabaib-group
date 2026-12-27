@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -196,6 +197,21 @@ export class UserCheckoutService {
     });
 
     const orderId = await this.database.transaction(async (manager) => {
+      // Claim the cart lines first. A second submit of the same cart (double
+      // click, two tabs) blocks on these rows and then finds nothing left to
+      // claim, so one cart can never become two orders.
+      const claimed = await manager
+        .createQueryBuilder()
+        .delete()
+        .from(CartItem)
+        .whereInIds(lines.map((l) => l.cartItem.id))
+        .execute();
+      if ((claimed.affected ?? 0) !== lines.length) {
+        throw new ConflictException(
+          'Your cart changed while placing the order — please review it and try again',
+        );
+      }
+
       const orderNumber = await nextOrderNumber(manager);
       const order = await manager.save(
         manager.create(Order, {
@@ -236,8 +252,13 @@ export class UserCheckoutService {
             creatorType: 'user',
           }),
         );
+      }
 
-        // Guarded stock decrement: only succeeds while stock remains.
+      // Guarded stock decrement: only succeeds while stock remains. SKUs are
+      // locked in id order so two orders sharing SKUs cannot deadlock.
+      for (const line of [...lines].sort(
+        (a, b) => a.productSKUId - b.productSKUId,
+      )) {
         const result = await manager
           .createQueryBuilder()
           .update(ProductSKU)
@@ -319,6 +340,8 @@ export class UserCheckoutService {
       return order.id;
     });
 
+    // The ordered lines were removed inside the transaction; drop whatever is
+    // left (nothing, normally) and the cart row itself.
     if (cart) {
       await this.database.cartItem.delete({ cartId: cart.id });
       await this.database.cart.remove(cart);

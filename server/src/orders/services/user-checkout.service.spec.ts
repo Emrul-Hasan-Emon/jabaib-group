@@ -81,11 +81,27 @@ describe('UserCheckoutService (totals + atomic order placement)', () => {
       }),
       findOne: jest.fn(async () => null),
       increment: jest.fn(async () => ({ affected: 1 })),
+      count: jest.fn(async () => 0),
+      // Guarded UPDATEs (stock decrement, coupon usage) record their target.
+      updated: [] as string[],
       createQueryBuilder: jest.fn(() => ({
-        update: () => ({
+        update: (entity: { name: string }) => ({
           set: () => ({
             where: () => ({
-              andWhere: () => ({ execute: async () => ({ affected: 1 }) }),
+              andWhere: () => ({
+                execute: async () => {
+                  manager.updated.push(entity.name);
+                  return { affected: 1 };
+                },
+              }),
+            }),
+          }),
+        }),
+        // Claiming the ordered cart lines inside the transaction.
+        delete: () => ({
+          from: () => ({
+            whereInIds: (ids: number[]) => ({
+              execute: async () => ({ affected: ids.length }),
             }),
           }),
         }),
@@ -277,6 +293,26 @@ describe('UserCheckoutService (totals + atomic order placement)', () => {
   });
 
   describe('place', () => {
+    it('refuses a cart already claimed by a concurrent submit', async () => {
+      (db as any).__manager.createQueryBuilder = jest.fn(() => ({
+        delete: () => ({
+          from: () => ({
+            whereInIds: () => ({ execute: async () => ({ affected: 0 }) }),
+          }),
+        }),
+      }));
+      await expect(
+        service.place(USER, {
+          recipientName: 'Rafi',
+          phone: '01712345678',
+          address: 'House 12, Dhanmondi',
+          deliveryType: DeliveryType.INSIDE_DHAKA,
+          paymentGatewayId: COD_GATEWAY_ID,
+        }),
+      ).rejects.toThrow(/cart changed/i);
+      expect(db.cart.remove).not.toHaveBeenCalled();
+    });
+
     const dto = {
       recipientName: 'Rafi',
       phone: '01712345678',
@@ -405,6 +441,13 @@ describe('UserCheckoutService (totals + atomic order placement)', () => {
           set: () => ({
             where: () => ({
               andWhere: () => ({ execute: async () => ({ affected: 0 }) }),
+            }),
+          }),
+        }),
+        delete: () => ({
+          from: () => ({
+            whereInIds: (ids: number[]) => ({
+              execute: async () => ({ affected: ids.length }),
             }),
           }),
         }),
