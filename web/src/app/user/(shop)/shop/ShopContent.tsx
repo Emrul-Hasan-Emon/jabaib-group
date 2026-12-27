@@ -24,6 +24,19 @@ const SORTS: { value: ProductSort; label: { en: string; bn: string } }[] = [
   { value: 'name-asc', label: { en: 'Name A–Z', bn: 'নাম অনুযায়ী' } },
 ];
 
+/** The filters a shop URL can carry, in one comparable string. */
+function filterKey(q: ProductQuery): string {
+  return JSON.stringify([
+    q.q || '',
+    q.categoryId ?? null,
+    q.collectionId ?? null,
+    Boolean(q.isFeatured),
+    Boolean(q.onSale),
+    q.attrValues || '',
+    q.sort || 'newest',
+  ]);
+}
+
 export function ShopContent({
   initialQuery,
   basePath = '/user/shop',
@@ -34,6 +47,17 @@ export function ShopContent({
   const { t, locale } = useLocale();
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
+
+  // A link into the shop while it is already open (footer "Sale", the
+  // header's category menu, a search) only changes the URL: this component
+  // stays mounted, so take the new filters from it. apply() writes the URL
+  // too, and that round trip matches the current state and changes nothing.
+  const incomingKey = filterKey(initialQuery);
+  const [seenKey, setSeenKey] = useState(incomingKey);
+  if (incomingKey !== seenKey) {
+    setSeenKey(incomingKey);
+    if (incomingKey !== filterKey(query)) setQuery(initialQuery);
+  }
   const [items, setItems] = useState<ProductSummary[]>([]);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
@@ -113,6 +137,7 @@ export function ShopContent({
     if (next.categoryId) sp.set('categoryId', String(next.categoryId));
     if (next.collectionId) sp.set('collectionId', String(next.collectionId));
     if (next.isFeatured) sp.set('isFeatured', 'true');
+    if (next.onSale) sp.set('onSale', '1');
     if (next.attrValues) sp.set('attrValues', next.attrValues);
     if (next.sort && next.sort !== 'newest') sp.set('sort', next.sort);
     const qs = sp.toString();
@@ -178,7 +203,9 @@ export function ShopContent({
               ? `“${query.q}”`
               : activeCat
                 ? t(activeCat.name, activeCat.nameBN)
-                : t('Shop all')}
+                : query.onSale
+                  ? t('Sale')
+                  : t('Shop all')}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {loading ? t('Loading…') : `${total} ${t('products')}`}
@@ -211,7 +238,7 @@ export function ShopContent({
       </div>
 
       {/* active filter chips */}
-      {(query.categoryId || query.collectionId || query.isFeatured || selectedValues.size > 0) && (
+      {(query.categoryId || query.collectionId || query.isFeatured || query.onSale || selectedValues.size > 0) && (
         <div className="mb-2.5 flex flex-wrap gap-1.5 sm:mb-4 sm:gap-2">
           {query.categoryId && activeCat && (
             <Chip onClear={() => apply({ categoryId: undefined })}>
@@ -228,6 +255,9 @@ export function ShopContent({
             <Chip onClear={() => apply({ isFeatured: false })}>
               {t('Featured')}
             </Chip>
+          )}
+          {query.onSale && (
+            <Chip onClear={() => apply({ onSale: false })}>{t('On sale')}</Chip>
           )}
           {[...selectedValues].sort((a, b) => a - b).map((valueId) => (
             <Chip key={valueId} onClear={() => toggleAttr(valueId)}>
@@ -327,7 +357,7 @@ export function ShopContent({
                 {t('Try a different search term or clear the filters.')}
               </p>
               <button
-                onClick={() => apply({ q: '', categoryId: undefined, collectionId: undefined, isFeatured: false })}
+                onClick={() => apply({ q: '', categoryId: undefined, collectionId: undefined, isFeatured: false, onSale: false })}
                 className="mt-2 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground"
               >
                 {t('Clear filters')}

@@ -20,6 +20,8 @@ export default async function ShopPage({
           ? Number(str(sp.collectionId))
           : undefined,
         isFeatured: str(sp.isFeatured) === 'true',
+        onSale: str(sp.onSale) === '1',
+        attrValues: str(sp.attrValues) || undefined,
         sort:
           (str(sp.sort) as 'newest' | 'oldest' | 'price-asc' | 'price-desc' | 'name-asc') ??
           'newest',

@@ -47,6 +47,17 @@ export class UserProductService {
       where.id = In(attributeScopedIds);
     }
 
+    // ?onSale=1: only products with an active SKU discounted right now.
+    if (query.onSale === '1' || query.onSale === 'true') {
+      const saleIds = await this.onSaleProductIds();
+      const scoped = attributeScopedIds
+        ? attributeScopedIds.filter((id) => saleIds.includes(id))
+        : saleIds;
+      if (scoped.length === 0) return getPaginateData([], 0, pagination);
+      attributeScopedIds = scoped;
+      where.id = In(scoped);
+    }
+
     if (PRICE_SORTS.includes(sort)) {
       return this.listPriceSorted(
         where,
@@ -155,6 +166,31 @@ export class UserProductService {
       .having('COUNT(DISTINCT v.attributeValueId) = :n', {
         n: attrValueIds.length,
       })
+      .getRawMany<{ productId: string }>();
+    return rows
+      .map((r) => Number(r.productId))
+      .filter((id) => Number.isInteger(id));
+  }
+
+  /**
+   * Products with an active SKU whose discount is live now — the same rule
+   * as isDiscountActive(): a discounted price below the list price, inside
+   * its optional start/end window.
+   */
+  private async onSaleProductIds(): Promise<number[]> {
+    const rows = await this.database.productSKU
+      .createQueryBuilder('s')
+      .select('DISTINCT s.productId', 'productId')
+      .where('s.isActive = true')
+      .andWhere('s.discountedPrice IS NOT NULL')
+      .andWhere('s.discountedPrice < s.price')
+      .andWhere(
+        '(s.discountedPriceStartDate IS NULL OR s.discountedPriceStartDate <= :now)',
+      )
+      .andWhere(
+        '(s.discountedPriceEndDate IS NULL OR s.discountedPriceEndDate >= :now)',
+      )
+      .setParameter('now', new Date())
       .getRawMany<{ productId: string }>();
     return rows
       .map((r) => Number(r.productId))

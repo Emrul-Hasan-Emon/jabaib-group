@@ -1224,6 +1224,31 @@ describe('QA catalog — admin catalog management + storefront visibility', () =
       expect(JSON.stringify(res.body)).not.toContain('myBuyingPrice');
     });
 
+    it('onSale=1 lists only products discounted right now', async () => {
+      const all = await asPublic('get', '/v1/user/product?size=100');
+      const sale = await asPublic('get', '/v1/user/product?size=100&onSale=1');
+      expect(sale.status).toBe(200);
+      const saleIds = (sale.body.data as any[]).map((p) => p.id);
+      expect(saleIds).toContain(ids.product);
+      expect((sale.body.data as any[]).every((p) => p.hasDiscount)).toBe(true);
+      const fullPrice = (all.body.data as any[]).filter((p) => !p.hasDiscount);
+      expect(fullPrice.length).toBeGreaterThan(0);
+      for (const p of fullPrice) expect(saleIds).not.toContain(p.id);
+      // combines with sorting (the price-sorted path) and search
+      const sorted = await asPublic(
+        'get',
+        '/v1/user/product?size=100&onSale=1&sort=price-asc',
+      );
+      expect((sorted.body.data as any[]).map((p) => p.id).sort()).toEqual(
+        [...saleIds].sort(),
+      );
+      const none = await asPublic(
+        'get',
+        '/v1/user/product?onSale=1&q=no-such-product-xyz',
+      );
+      expect(none.body.data).toEqual([]);
+    });
+
     it('a SKU whose discount window has ended is priced at the regular price', async () => {
       const prod = await asSuper('post', '/v1/admin/product', {
         name: 'QA Expired Sale',

@@ -221,6 +221,8 @@ export interface ProductQuery {
   collectionId?: number;
   attrValues?: string;
   isFeatured?: boolean;
+  /** Only products discounted right now. */
+  onSale?: boolean;
   sort?: ProductSort;
 }
 
@@ -240,7 +242,7 @@ export const storefront = {
   siteSettings: () => get<SiteSettings>('user/site-settings'),
   products: (params: ProductQuery = {}) =>
     get<Paginated<ProductSummary>>(
-      `user/product${qs({ page: params.page ?? 0, size: params.size ?? 20, q: params.q, categoryId: params.categoryId, collectionId: params.collectionId, isFeatured: params.isFeatured ? 'true' : undefined, attrValues: params.attrValues, sort: params.sort })}`,
+      `user/product${qs({ page: params.page ?? 0, size: params.size ?? 20, q: params.q, categoryId: params.categoryId, collectionId: params.collectionId, isFeatured: params.isFeatured ? 'true' : undefined, onSale: params.onSale ? '1' : undefined, attrValues: params.attrValues, sort: params.sort })}`,
     ),
   facets: (params: { categoryId?: number; collectionId?: number; q?: string } = {}) =>
     get<FacetGroup[]>(

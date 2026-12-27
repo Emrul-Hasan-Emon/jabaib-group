@@ -73,7 +73,7 @@ export function SiteFooter() {
             <li><Link href="/user/shop" className="hover:text-white">{t('All products')}</Link></li>
             <li><Link href="/user/shop?sort=newest" className="hover:text-white">{t('New arrivals')}</Link></li>
             <li><Link href="/user/shop?sort=price-desc" className="hover:text-white">{t('Premium picks')}</Link></li>
-            <li><Link href="/user/shop" className="hover:text-white">{t('Sale')}</Link></li>
+            <li><Link href="/user/shop?onSale=1" className="hover:text-white">{t('Sale')}</Link></li>
           </ul>
         </div>
         <div>
@@ -94,7 +94,7 @@ export function SiteFooter() {
             <li><Link href="/user/login" className="hover:text-white">{t('Sign in')}</Link></li>
             <li><Link href="/user/register" className="hover:text-white">{t('Create account')}</Link></li>
             <li><Link href="/user/dashboard" className="hover:text-white">{t('My account')}</Link></li>
-            <li><Link href="/user/dashboard?tab=orders" className="hover:text-white">{t('My orders')}</Link></li>
+            <li><Link href="/user/orders" className="hover:text-white">{t('My orders')}</Link></li>
           </ul>
         </div>
       </div>
