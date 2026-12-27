@@ -83,18 +83,24 @@ export class UserCartService {
     }
     const data: Partial<Cart> = {
       userId: userId ?? undefined,
-      sessionId: userId ? undefined : sessionId,
+      sessionId: userId ? undefined : this.requireSession(sessionId),
     };
     return this.database.cart.save(this.database.cart.create(data));
   }
 
+  /**
+   * A guest cart is only as private as its session id, so a new one must be
+   * hard to guess (≥ 8 chars, matching the documented header contract) and fit
+   * the column. Returned unchanged so later lookups by the same header match.
+   */
   private requireSession(sessionId?: string): string {
-    if (!sessionId || sessionId.trim().length < 8) {
+    const trimmed = sessionId?.trim() ?? '';
+    if (!sessionId || trimmed.length < 8 || sessionId.length > 100) {
       throw new BadRequestException(
         'Missing or invalid cart session — send the x-cart-session header',
       );
     }
-    return sessionId.trim();
+    return sessionId;
   }
 
   /** Cheapest in-stock active SKU, used when the client adds "no variant". */
