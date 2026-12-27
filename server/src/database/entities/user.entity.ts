@@ -38,4 +38,15 @@ export class User extends BaseEntity {
 
   @OneToMany(() => AuthProvider, (provider) => provider.user)
   authProviders: AuthProvider[];
+
+  /**
+   * Never serialise the password hash: entities are returned straight from
+   * services (and as relations, e.g. an order's customer), so stripping it
+   * here keeps it out of every API response.
+   */
+  toJSON(): Omit<this, 'passwordHash' | 'toJSON'> {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { passwordHash, ...rest } = this;
+    return rest;
+  }
 }
