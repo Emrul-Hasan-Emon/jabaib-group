@@ -18,6 +18,7 @@ describe('AdminOrderReturnService (return status transitions)', () => {
   let db: {
     orderReturn: {
       findOne: jest.Mock;
+      find: jest.Mock;
       save: jest.Mock;
       createQueryBuilder: jest.Mock;
     };
@@ -29,6 +30,8 @@ describe('AdminOrderReturnService (return status transitions)', () => {
     db = {
       orderReturn: {
         findOne: jest.fn(),
+        // other returns on the same order (none unless a test says so)
+        find: jest.fn(() => Promise.resolve([])),
         save: jest.fn((row) => Promise.resolve(row)),
         createQueryBuilder: jest.fn(),
       },
@@ -137,6 +140,32 @@ describe('AdminOrderReturnService (return status transitions)', () => {
         ),
       ).rejects.toThrow(/cannot exceed the order total/i);
       expect(db.orderReturn.save).not.toHaveBeenCalled();
+    });
+
+    it('counts what other returns on the order already refund', async () => {
+      db.orderReturn.findOne.mockResolvedValue(
+        retOf(OrderReturnStatus.PICKED_UP, { orderId: 9 }),
+      );
+      db.orderReturn.find.mockResolvedValue([
+        { id: 5, status: OrderReturnStatus.REFUNDED, refundAmount: 1500 },
+        { id: 6, status: OrderReturnStatus.REJECTED, refundAmount: 900 },
+      ]);
+      // order total 2000, 1500 already refunded elsewhere, rejected ignored
+      await expect(
+        service.updateStatus(
+          4,
+          { status: OrderReturnStatus.REFUNDED, refundAmount: 500.01 },
+          admin,
+        ),
+      ).rejects.toThrow(/cannot exceed 500/i);
+      await service.updateStatus(
+        4,
+        { status: OrderReturnStatus.REFUNDED, refundAmount: 500 },
+        admin,
+      );
+      expect(db.orderReturn.save).toHaveBeenCalledWith(
+        expect.objectContaining({ refundAmount: 500 }),
+      );
     });
 
     it('throws 404 when the return does not exist', async () => {

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Not } from 'typeorm';
 import { DatabaseService } from '../../database/database.service';
 import { parseDateRange } from '../utils/date-range.util';
 import { JwtPayload } from '../../auth/jwt/jwt-payload';
@@ -101,14 +102,27 @@ export class AdminOrderReturnService {
       );
     }
     if (dto.refundAmount !== undefined) {
-      // Never refund more than the customer paid for the whole order.
+      // Never refund more than the customer paid for the whole order, counting
+      // what the order's other (not rejected) returns already refund — each
+      // return checked alone could otherwise refund the full total again.
       const order = await this.database.order.findOne({
         where: { id: ret.orderId },
       });
-      if (order && dto.refundAmount > Number(order.total)) {
-        throw new BadRequestException(
-          `Refund cannot exceed the order total (${Number(order.total)})`,
-        );
+      if (order) {
+        const others = await this.database.orderReturn.find({
+          where: { orderId: ret.orderId, id: Not(ret.id) },
+        });
+        const committed = others
+          .filter((r) => r.status !== (OrderReturnStatus.REJECTED as string))
+          .reduce((sum, r) => sum + Number(r.refundAmount ?? 0), 0);
+        const max = Math.round((Number(order.total) - committed) * 100) / 100;
+        if (dto.refundAmount > max) {
+          throw new BadRequestException(
+            committed > 0
+              ? `Refund cannot exceed ${max} — the order total (${Number(order.total)}) less ${committed} already refunded by its other returns`
+              : `Refund cannot exceed the order total (${Number(order.total)})`,
+          );
+        }
       }
     }
     ret.status = dto.status;

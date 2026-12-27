@@ -3,6 +3,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useAdminAuth } from '@/lib/admin-auth';
+import { mediaUrl } from '@/lib/media-url';
+
+/** "Size: M · Color: Red" from the SKU snapshot stored on the order line. */
+function skuText(skuData?: string | null): string {
+  try {
+    const parts = JSON.parse(skuData ?? '[]') as { attribute?: string; value?: string }[];
+    return parts
+      .filter((p) => p.value)
+      .map((p) => (p.attribute ? `${p.attribute}: ${p.value}` : p.value))
+      .join(' · ');
+  } catch {
+    return '';
+  }
+}
 
 const NEXT: Record<string, string[]> = {
   requested: ['approved', 'rejected'],
@@ -57,13 +71,34 @@ export default function ReturnDetailPage() {
         <p className="text-sm"><b>Order:</b> {ret.order?.orderNumber} · <b>Customer:</b> {ret.user?.name}</p>
         <p className="mt-1 text-sm"><b>Status:</b> {ret.status} · <b>Refund:</b> ৳{ret.refundAmount} {ret.refundMethod ? `(${ret.refundMethod})` : ''}</p>
         <p className="mt-1 text-sm"><b>Reason:</b> {ret.reason}</p>
-        {ret.media?.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Media: {ret.media.join(', ')}</p>}
+        {ret.media?.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {ret.media.map((m: string) => (
+              <a key={m} href={mediaUrl(m)} target="_blank" rel="noopener noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={mediaUrl(m)} alt="Customer photo" className="h-20 w-20 rounded-md border border-border object-cover" />
+              </a>
+            ))}
+          </div>
+        )}
       </div>
       <div className="mb-4 rounded-xl border border-border bg-card p-5">
         <h2 className="mb-2 font-semibold">Items</h2>
         <ul className="text-sm">
           {ret.items?.map((it: any) => (
-            <li key={it.id} className="border-t border-border py-2">Qty {it.quantity} — {it.reason ?? ''}</li>
+            <li key={it.id} className="flex items-start justify-between gap-3 border-t border-border py-2">
+              <span>
+                <span className="font-medium">{it.orderItem?.productName ?? `Order line #${it.orderItemId}`}</span>
+                {skuText(it.orderItem?.skuData) && (
+                  <span className="text-muted-foreground"> · {skuText(it.orderItem?.skuData)}</span>
+                )}
+                {it.reason && <span className="block text-xs text-muted-foreground">{it.reason}</span>}
+              </span>
+              <span className="shrink-0 text-muted-foreground">
+                × {it.quantity}
+                {it.orderItem?.unitDiscountedPricePrice != null && ` · ৳${it.orderItem.unitDiscountedPricePrice} each`}
+              </span>
+            </li>
           ))}
         </ul>
       </div>

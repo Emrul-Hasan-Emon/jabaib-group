@@ -564,7 +564,10 @@ function CheckoutForm() {
                 ))}
               </div>
 
-              {selectedGateway && (
+              {/* Only when there is something to show: COD with no
+                  instructions would otherwise leave an empty box. */}
+              {selectedGateway &&
+                (selectedGateway.description || selectedGateway.isManual) && (
                 <div className="mt-3 rounded-lg border border-border bg-muted/30 p-3">
                   {selectedGateway.description && (
                     <div

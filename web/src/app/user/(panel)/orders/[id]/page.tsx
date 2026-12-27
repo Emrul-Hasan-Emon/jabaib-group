@@ -306,7 +306,9 @@ export default function OrderDetailPage({
                 <br />
                 {p.status === 'paid'
                   ? `${t('Paid')} ${formatDate(p.paidAt)}`
-                  : t('Awaiting verification')}
+                  : p.method === 'cod'
+                    ? t('Pay when your order arrives')
+                    : t('Awaiting verification')}
               </p>
             ))}
             {order.note && (

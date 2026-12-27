@@ -143,7 +143,13 @@ export function CheckoutSuccessContent() {
               <Package size={13} />
               {order.paymentMethod === 'cod'
                 ? t('Cash on delivery')
-                : `${t('Paid via')} ${order.paymentMethod.toUpperCase()}${order.paymentStatus ? ` · ${order.paymentStatus}` : ''}`}
+                : // A manual payment is only "paid" once the shop has checked
+                  // the reference; until then it is waiting on that check.
+                  `${order.paymentMethod.toUpperCase()} · ${
+                    order.paymentStatus === 'paid'
+                      ? t('Paid')
+                      : t('Awaiting verification')
+                  }`}
             </p>
           </div>
         </div>
