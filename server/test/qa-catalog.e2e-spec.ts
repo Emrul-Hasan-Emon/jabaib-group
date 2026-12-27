@@ -836,7 +836,7 @@ describe('QA catalog — admin catalog management + storefront visibility', () =
       expect(defaults.map((s: any) => s.id)).toEqual([ids.skuSM]);
     });
 
-    it('updates only price/discountedPrice/isActive/isDefault — code, stock and variants are immutable', async () => {
+    it('ignores code, a raw quantity and variants in an update', async () => {
       const res = await asSuper('patch', `/v1/admin/sku/${ids.skuSM}`, {
         price: 1400,
         discountedPrice: 1300,
@@ -873,6 +873,53 @@ describe('QA catalog — admin catalog management + storefront visibility', () =
       expect(
         (await asSuper('patch', '/v1/admin/sku/999999', { price: 1 })).status,
       ).toBe(404);
+    });
+
+    it('restocks by a +/- adjustment that never goes below zero', async () => {
+      const p = `/v1/admin/sku/${ids.skuSM}`;
+      const before = (
+        await asSuper('get', `/v1/admin/product/${ids.product}`)
+      ).body.skus.find((x: any) => x.id === ids.skuSM).quantity as number;
+      const up = await asSuper('patch', p, { stockAdjustment: 5 });
+      expect(up.status).toBe(200);
+      expect(up.body.quantity).toBe(before + 5);
+      const tooMuch = await asSuper('patch', p, {
+        stockAdjustment: -(before + 6),
+        isActive: false,
+      });
+      expect(tooMuch.status).toBe(400);
+      expect(tooMuch.body.message).toMatch(/Only \d+ in stock/);
+      // nothing in a refused update is applied, isActive included
+      const down = await asSuper('patch', p, { stockAdjustment: -5 });
+      expect(down.body.quantity).toBe(before);
+      expect(down.body.isActive).toBe(true);
+    });
+
+    it('edits and clears the discount window', async () => {
+      const p = `/v1/admin/sku/${ids.skuSM}`;
+      const set = await asSuper('patch', p, {
+        discountedPriceStartDate: '2026-01-01T00:00:00.000Z',
+        discountedPriceEndDate: '2099-01-01T00:00:00.000Z',
+      });
+      expect(set.status).toBe(200);
+      expect(new Date(set.body.discountedPriceEndDate).toISOString()).toBe(
+        '2099-01-01T00:00:00.000Z',
+      );
+      // an end before the saved start is refused
+      expect(
+        (
+          await asSuper('patch', p, {
+            discountedPriceEndDate: '2025-01-01T00:00:00.000Z',
+          })
+        ).status,
+      ).toBe(400);
+      const cleared = await asSuper('patch', p, {
+        discountedPriceStartDate: null,
+        discountedPriceEndDate: null,
+      });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.discountedPriceStartDate).toBeNull();
+      expect(cleared.body.discountedPriceEndDate).toBeNull();
     });
 
     it('has no SKU delete endpoint', async () => {

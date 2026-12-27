@@ -41,6 +41,14 @@ interface Sku {
   skuVariants: SkuVariant[];
 }
 
+/** ISO → the browser's local "YYYY-MM-DDTHH:mm" for a datetime-local input. */
+function toLocalInput(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 const emptyBasic = {
   name: '', nameBN: '', slug: '', description: '', descriptionBN: '',
   categoryId: '', collectionId: '', isFeatured: false, isPublished: true, isActive: true,
@@ -102,7 +110,9 @@ export function ProductForm({ productId }: { productId?: number }) {
 
   // SKU inline edit
   const [editingSkuId, setEditingSkuId] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState({ price: '', discountedPrice: '', isActive: true, isDefault: false });
+  const [editForm, setEditForm] = useState({
+    price: '', discountedPrice: '', startDate: '', endDate: '', stockAdjustment: '', isActive: true, isDefault: false,
+  });
 
   const treeOptions = useMemo(() => categoryOptions(categories), [categories]);
 
@@ -286,12 +296,17 @@ export function ProductForm({ productId }: { productId?: number }) {
     }
   };
 
-  // ---- SKU edit (price / discountedPrice / isActive / isDefault only) ----
+  // ---- SKU edit (price, discount and its window, stock +/-, active, default) ----
   const startEditSku = (s: Sku) => {
     setEditingSkuId(s.id);
     setEditForm({
       price: String(s.price),
-      discountedPrice: s.discountedPrice != null ? String(s.discountedPrice) : '',
+      // A SKU without a discount stores discountedPrice = price: show it empty.
+      discountedPrice:
+        s.discountedPrice != null && Number(s.discountedPrice) < Number(s.price) ? String(s.discountedPrice) : '',
+      startDate: toLocalInput(s.discountedPriceStartDate),
+      endDate: toLocalInput(s.discountedPriceEndDate),
+      stockAdjustment: '',
       isActive: s.isActive,
       isDefault: s.isDefault,
     });
@@ -302,7 +317,12 @@ export function ProductForm({ productId }: { productId?: number }) {
     try {
       await api.patch(`/v1/admin/sku/${s.id}`, {
         price: Number(editForm.price),
-        discountedPrice: editForm.discountedPrice ? Number(editForm.discountedPrice) : undefined,
+        // Empty = no discount (discounted price equals price, as on create);
+        // sending nothing used to leave the old discount in place for good.
+        discountedPrice: editForm.discountedPrice ? Number(editForm.discountedPrice) : Number(editForm.price),
+        discountedPriceStartDate: editForm.startDate ? new Date(editForm.startDate).toISOString() : null,
+        discountedPriceEndDate: editForm.endDate ? new Date(editForm.endDate).toISOString() : null,
+        stockAdjustment: editForm.stockAdjustment ? Number(editForm.stockAdjustment) : undefined,
         isActive: editForm.isActive,
         isDefault: editForm.isDefault,
       });
@@ -375,7 +395,13 @@ export function ProductForm({ productId }: { productId?: number }) {
           <div className="md:col-span-2">
             <span className="text-sm font-medium">Thumbnail</span>
             <div className="mt-2 flex items-start gap-4 rounded-lg border border-dashed border-border p-4">
-              {thumbnail ? (
+              {/* Uploads attach to a saved product: on a new one the picker
+                  only raised an error at the top of the page, out of view. */}
+              {!id ? (
+                <p className="w-full py-6 text-center text-sm text-muted-foreground">
+                  Save the product first — then the thumbnail can be added here.
+                </p>
+              ) : thumbnail ? (
                 <>
                   <img src={mediaUrl(thumbnail)} alt="thumbnail preview" className="h-24 w-24 rounded-lg border border-border object-cover" />
                   <div className="flex flex-col gap-2">
@@ -435,6 +461,9 @@ export function ProductForm({ productId }: { productId?: number }) {
             ))}
           </div>
         )}
+        {!id ? (
+          <p className="text-sm text-muted-foreground">Save the product first — then images and videos can be added here.</p>
+        ) : (
         <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border px-4 py-2 text-sm text-muted-foreground ${mediaUploading ? 'pointer-events-none opacity-60' : ''}`}>
           <input
             type="file"
@@ -453,12 +482,13 @@ export function ProductForm({ productId }: { productId?: number }) {
             <>+ Upload images / videos (batch)</>
           )}
         </label>
+        )}
       </div>
 
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
         <h2 className="mb-1 font-semibold">SKUs</h2>
         <p className="mb-4 text-xs text-muted-foreground">
-          Add SKUs one by one. Each SKU pairs one or more attributes with values (e.g. Size → M + Color → Red). Only price, discount, active and default can be changed later; delete is not supported — deactivate instead.
+          Add SKUs one by one. Each SKU pairs one or more attributes with values (e.g. Size → M + Color → Red). The SKU code and its attributes are fixed once created; price, discount, stock (add or remove units), active and default can. Delete is not supported — deactivate instead.
         </p>
 
         {skus.length > 0 && (
@@ -482,8 +512,14 @@ export function ProductForm({ productId }: { productId?: number }) {
                         <td>
                           <input type="number" min="0" className="w-20 rounded border border-input px-1.5 py-1" placeholder="—" value={editForm.discountedPrice} onChange={(e) => setEditForm({ ...editForm, discountedPrice: e.target.value })} />
                         </td>
-                        <td className="text-xs text-muted-foreground">locked</td>
-                        <td>{s.quantity}</td>
+                        <td className="space-y-1">
+                          <input type="datetime-local" aria-label="Discount start" className="block w-44 rounded border border-input px-1.5 py-1 text-xs" value={editForm.startDate} onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })} />
+                          <input type="datetime-local" aria-label="Discount end" className="block w-44 rounded border border-input px-1.5 py-1 text-xs" value={editForm.endDate} onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })} />
+                        </td>
+                        <td>
+                          <div className="text-xs text-muted-foreground">{s.quantity} in stock</div>
+                          <input type="number" step="1" aria-label="Add or remove stock" placeholder="+/−" title="Units to add (e.g. 10) or remove (e.g. -2)" className="mt-1 w-20 rounded border border-input px-1.5 py-1" value={editForm.stockAdjustment} onChange={(e) => setEditForm({ ...editForm, stockAdjustment: e.target.value })} />
+                        </td>
                         <td>
                           <label className="mr-2 text-xs"><input type="checkbox" checked={editForm.isActive} onChange={(e) => setEditForm({ ...editForm, isActive: e.target.checked })} /> Active</label>
                           <label className="text-xs"><input type="checkbox" checked={editForm.isDefault} onChange={(e) => setEditForm({ ...editForm, isDefault: e.target.checked })} /> Default</label>

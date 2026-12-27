@@ -99,7 +99,24 @@ export class AdminSkuService {
       dto.discountedPrice !== undefined
         ? dto.discountedPrice
         : existing.discountedPrice;
-    this.validateDiscount({ price, discountedPrice: discounted });
+    // The window as it will be after this update (a field left out keeps
+    // its saved value; null clears it), checked as a whole.
+    const isoOrUndefined = (d: Date | string | null | undefined) =>
+      d ? new Date(d).toISOString() : undefined;
+    this.validateDiscount({
+      price,
+      discountedPrice: discounted,
+      discountedPriceStartDate: isoOrUndefined(
+        dto.discountedPriceStartDate !== undefined
+          ? dto.discountedPriceStartDate
+          : existing.discountedPriceStartDate,
+      ),
+      discountedPriceEndDate: isoOrUndefined(
+        dto.discountedPriceEndDate !== undefined
+          ? dto.discountedPriceEndDate
+          : existing.discountedPriceEndDate,
+      ),
+    });
 
     const previousImagePath = existing.imagePath;
     const nextImagePath = dto.imagePath ?? existing.imagePath;
@@ -112,7 +129,8 @@ export class AdminSkuService {
           { isDefault: false },
         );
       }
-      // Only the editable fields — variants/code/stock are immutable after creation.
+      // Only the editable fields — variants and code are immutable after
+      // creation; stock moves only through stockAdjustment below.
       // Using manager.update (not save of the loaded entity) so the relation is
       // never re-derived into the FK column.
       const patch: Partial<ProductSKU> = {};
@@ -123,11 +141,43 @@ export class AdminSkuService {
       if (dto.isDefault !== undefined) patch.isDefault = dto.isDefault;
       if (dto.imageUrl !== undefined) patch.imageUrl = dto.imageUrl;
       if (dto.imagePath !== undefined) patch.imagePath = dto.imagePath;
+      if (dto.discountedPriceStartDate !== undefined)
+        patch.discountedPriceStartDate = (
+          dto.discountedPriceStartDate
+            ? new Date(dto.discountedPriceStartDate)
+            : null
+        ) as Date;
+      if (dto.discountedPriceEndDate !== undefined)
+        patch.discountedPriceEndDate = (
+          dto.discountedPriceEndDate
+            ? new Date(dto.discountedPriceEndDate)
+            : null
+        ) as Date;
       await manager.update(
         ProductSKU,
         { id },
         { ...patch, ...updaterFields(user) },
       );
+
+      // Restock / write-off as one relative UPDATE, so an order taking stock
+      // at the same moment is never overwritten; it can't go below zero.
+      if (dto.stockAdjustment) {
+        const res = await manager
+          .createQueryBuilder()
+          .update(ProductSKU)
+          .set({ quantity: () => `"quantity" + :delta` })
+          .where('id = :id AND "quantity" + :delta >= 0', {
+            id,
+            delta: dto.stockAdjustment,
+          })
+          .execute();
+        if (!res.affected) {
+          const now = await manager.findOneByOrFail(ProductSKU, { id });
+          throw new BadRequestException(
+            `Only ${now.quantity} in stock — can't remove ${-dto.stockAdjustment}`,
+          );
+        }
+      }
     });
 
     // Replace/clear: drop the superseded SKU image file after the update.

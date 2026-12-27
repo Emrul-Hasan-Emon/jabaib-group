@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -123,9 +124,10 @@ export class CreateSkuDto {
 }
 
 /**
- * After creation only price/discountedPrice/isActive/isDefault and the
- * image fields may be changed. Attribute/value pairs and the SKU code
- * itself are immutable.
+ * After creation the attribute/value pairs and the SKU code are immutable.
+ * Price, discount (and its window), active/default, the image and the stock
+ * can be changed; stock only by a +/- adjustment so a concurrent order is
+ * never overwritten.
  */
 export class UpdateSkuDto {
   @ApiPropertyOptional()
@@ -141,6 +143,27 @@ export class UpdateSkuDto {
   @IsNumber()
   @Min(0)
   discountedPrice?: number;
+
+  /** null clears the start (the discount applies from now). */
+  @ApiPropertyOptional({ example: '2026-10-05T00:00:00.000Z', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  discountedPriceStartDate?: string | null;
+
+  /** null clears the end (the discount runs until changed). */
+  @ApiPropertyOptional({ example: '2026-11-05T00:00:00.000Z', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  discountedPriceEndDate?: string | null;
+
+  /** Units to add (restock) or remove (damaged, recount); never below 0. */
+  @ApiPropertyOptional({ example: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(-100000)
+  @Max(100000)
+  stockAdjustment?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
