@@ -184,15 +184,38 @@ describe('UserProductService (storefront catalog)', () => {
   describe('facets', () => {
     it('returns active attributes with counts for in-scope values only', async () => {
       db.productSKUVariant.createQueryBuilder.mockReturnValue(
-        variantQb([{ attributeValueId: '11', count: '2' }]),
+        variantQb([
+          { attributeValueId: '11', count: '2' },
+          { attributeValueId: '12', count: '4' },
+        ]),
       );
       db.attribute.find.mockResolvedValue([
         {
           id: 1,
           name: 'Size',
           values: [
-            { id: 10, name: 'S', nameBN: null, colorCode: null },
-            { id: 11, name: 'M', nameBN: null, colorCode: null },
+            {
+              id: 10,
+              name: 'S',
+              nameBN: null,
+              colorCode: null,
+              isActive: true,
+            },
+            {
+              id: 11,
+              name: 'M',
+              nameBN: null,
+              colorCode: null,
+              isActive: true,
+            },
+            // Deactivated value: hidden even though SKUs still carry it.
+            {
+              id: 12,
+              name: 'L',
+              nameBN: null,
+              colorCode: null,
+              isActive: false,
+            },
           ],
         },
       ]);

@@ -127,7 +127,7 @@ export class UserProductService {
     }[] = [];
     for (const attr of attributes) {
       const values = (attr.values ?? [])
-        .filter((v) => counts.has(v.id))
+        .filter((v) => v.isActive && counts.has(v.id))
         .map((v) => ({
           valueId: v.id,
           value: v.name,
