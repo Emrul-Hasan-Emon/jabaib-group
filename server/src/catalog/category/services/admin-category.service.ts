@@ -117,6 +117,9 @@ export class AdminCategoryService {
     if (dto.parentId && dto.parentId === id) {
       throw new BadRequestException('A category cannot be its own parent');
     }
+    if (dto.parentId && dto.parentId !== category.parentId) {
+      await this.ensureNotDescendant(id, dto.parentId);
+    }
     const nextSlug =
       dto.slug ??
       (dto.name && dto.name !== category.name
@@ -173,6 +176,25 @@ export class AdminCategoryService {
       throw new BadRequestException(
         `Slug "${slug}" already exists — choose a unique slug.`,
       );
+    }
+  }
+
+  /** Reject a new parent that sits inside `id`'s own subtree (would form a cycle). */
+  private async ensureNotDescendant(id: number, newParentId: number) {
+    const all = await this.database.category.find({
+      select: { id: true, parentId: true },
+    });
+    const parentOf = new Map(all.map((c) => [c.id, c.parentId]));
+    const seen = new Set<number>();
+    let current: number | null | undefined = newParentId;
+    while (current != null && !seen.has(current)) {
+      if (current === id) {
+        throw new BadRequestException(
+          'A category cannot be moved under one of its own subcategories',
+        );
+      }
+      seen.add(current);
+      current = parentOf.get(current);
     }
   }
 
