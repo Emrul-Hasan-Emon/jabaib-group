@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ILike } from 'typeorm';
 import { DatabaseService } from '../../../database/database.service';
 import { JwtPayload } from '../../../auth/jwt/jwt-payload';
@@ -44,6 +48,7 @@ export class AdminBannerService {
   }
 
   async create(dto: CreateBannerDto, user?: JwtPayload) {
+    assertScheduleOrder(dto.startsAt, dto.endsAt);
     const banner = this.database.banner.create({
       ...dto,
       startsAt: dto.startsAt ? new Date(dto.startsAt) : undefined,
@@ -56,6 +61,11 @@ export class AdminBannerService {
 
   async update(id: number, dto: UpdateBannerDto, user?: JwtPayload) {
     const banner = await this.findOne(id);
+    // Validate the merged window: a PATCH of one end can invert it.
+    assertScheduleOrder(
+      dto.startsAt !== undefined ? dto.startsAt : banner.startsAt,
+      dto.endsAt !== undefined ? dto.endsAt : banner.endsAt,
+    );
     const previousDesktopPath = banner.imagePath;
     const previousMobilePath = banner.mobileImagePath;
     Object.assign(banner, dto, {
@@ -139,5 +149,16 @@ export class AdminBannerService {
     const banner = await this.findOne(id);
     await this.database.banner.softRemove(banner);
     return { deleted: true };
+  }
+}
+
+/** A banner that ends before it starts would never be shown — reject it. */
+function assertScheduleOrder(
+  startsAt: Date | string | null | undefined,
+  endsAt: Date | string | null | undefined,
+) {
+  if (!startsAt || !endsAt) return;
+  if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+    throw new BadRequestException('endsAt must be later than startsAt');
   }
 }
