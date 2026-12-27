@@ -1,4 +1,8 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -19,8 +23,12 @@ describe('AuthGuard', () => {
     userName: 'Rafi',
   };
 
-  function makeContext(options: { isPublic: boolean; token?: string }) {
-    const request: any = { headers: {} };
+  function makeContext(options: {
+    isPublic: boolean;
+    token?: string;
+    path?: string;
+  }) {
+    const request: any = { headers: {}, path: options.path ?? '/v1/admin/x' };
     if (options.token)
       request.headers.authorization = `Bearer ${options.token}`;
     const context = {
@@ -115,5 +123,54 @@ describe('AuthGuard', () => {
       ).canActivate(context),
     ).resolves.toBe(true);
     expect(request.user).toBeUndefined();
+  });
+
+  describe('customer routes (/v1/user/...)', () => {
+    const admin = { ...payload, type: 'admin' as const, role: 'super_admin' };
+
+    it('refuses an admin token on a protected customer route', async () => {
+      const { context, request, reflector } = makeContext({
+        isPublic: false,
+        token: 'admin',
+        path: '/v1/user/order',
+      });
+      await expect(
+        makeGuard(
+          jest.fn(async () => admin),
+          reflector,
+        ).canActivate(context),
+      ).rejects.toThrow(ForbiddenException);
+      expect(request.user).toBeUndefined();
+    });
+
+    it('treats an admin token on a public customer route as a guest', async () => {
+      const { context, request, reflector } = makeContext({
+        isPublic: true,
+        token: 'admin',
+        path: '/v1/user/cart',
+      });
+      await expect(
+        makeGuard(
+          jest.fn(async () => admin),
+          reflector,
+        ).canActivate(context),
+      ).resolves.toBe(true);
+      expect(request.user).toBeUndefined();
+    });
+
+    it('accepts a customer token on a customer route', async () => {
+      const { context, request, reflector } = makeContext({
+        isPublic: false,
+        token: 'good',
+        path: '/v1/user/order/3',
+      });
+      await expect(
+        makeGuard(
+          jest.fn(async () => payload),
+          reflector,
+        ).canActivate(context),
+      ).resolves.toBe(true);
+      expect(request.user).toEqual(payload);
+    });
   });
 });
