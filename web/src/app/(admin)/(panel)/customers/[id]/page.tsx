@@ -18,9 +18,9 @@ interface CustomerDetail {
   reviewCount: number;
   totalSpent: number;
   createdAt: string;
-  addresses: Array<{ id: number; label: string | null; phone: string | null; division?: { name: string } | null; district?: { name: string } | null; city: string | null; addressLine: string | null }>;
+  addresses: Array<{ id: number; recipientName: string; phone: string; address: string; zipCode: string | null; isDefault: boolean; division?: { name: string } | null; district?: { name: string } | null }>;
   authProviders: Array<{ provider: string }>;
-  orders: Array<{ id: number; orderNumber: string; status: string; paymentStatus: string; paidAmount: number; total: number; createdAt: string }>;
+  orders: Array<{ id: number; orderNumber: string; status: string; paymentStatus: string; total: number; createdAt: string }>;
   wishlist: Array<{ id: number; product: { id: number; name: string; slug: string; thumbnailUrl: string | null } | null }>;
 }
 
@@ -73,8 +73,11 @@ export default function CustomerDetailPage() {
           <ul className="space-y-2 text-sm">
             {customer.addresses.map((a) => (
               <li key={a.id} className="rounded-md bg-muted px-3 py-2">
-                <div className="font-medium">{a.label || 'Address'}{a.phone ? ` — ${a.phone}` : ''}</div>
-                <div className="text-muted-foreground">{[a.addressLine, a.city, a.district?.name, a.division?.name].filter(Boolean).join(', ')}</div>
+                <div className="font-medium">
+                  {a.recipientName} — {a.phone}
+                  {a.isDefault && <span className="ml-2 text-xs font-normal text-muted-foreground">(default)</span>}
+                </div>
+                <div className="text-muted-foreground">{[a.address, a.district?.name, a.division?.name, a.zipCode].filter(Boolean).join(', ')}</div>
               </li>
             ))}
           </ul>
@@ -108,7 +111,6 @@ export default function CustomerDetailPage() {
                 <th className="px-3 py-2">Order</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Payment</th>
-                <th className="px-3 py-2">Paid (BDT)</th>
                 <th className="px-3 py-2">Total (BDT)</th>
                 <th className="px-3 py-2">Date</th>
               </tr>
@@ -121,13 +123,12 @@ export default function CustomerDetailPage() {
                   </td>
                   <td className="px-3 py-2 capitalize">{o.status.replace('_', ' ')}</td>
                   <td className="px-3 py-2 capitalize">{o.paymentStatus}</td>
-                  <td className="px-3 py-2">{Number(o.paidAmount ?? 0).toLocaleString()}</td>
                   <td className="px-3 py-2">{Number(o.total ?? 0).toLocaleString()}</td>
                   <td className="px-3 py-2">{new Date(o.createdAt).toLocaleDateString()}</td>
                 </tr>
               ))}
               {customer.orders.length === 0 && (
-                <tr><td colSpan={6} className="px-3 py-4 text-center text-muted-foreground">No orders yet.</td></tr>
+                <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">No orders yet.</td></tr>
               )}
             </tbody>
           </table>
