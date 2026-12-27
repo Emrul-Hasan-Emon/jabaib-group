@@ -72,10 +72,7 @@ export class AdminProductService {
   }
 
   async create(dto: CreateProductDto, user?: JwtPayload) {
-    const category = await this.database.category.findOne({
-      where: { id: dto.categoryId },
-    });
-    if (!category) throw new BadRequestException('Category not found');
+    await this.ensureActiveCategory(dto.categoryId);
     return this.database.product.save(
       this.database.product.create({
         ...dto,
@@ -87,11 +84,13 @@ export class AdminProductService {
 
   async update(id: number, dto: UpdateProductDto, user?: JwtPayload) {
     const product = await this.findOne(id);
-    if (dto.categoryId) {
-      const category = await this.database.category.findOne({
-        where: { id: dto.categoryId },
-      });
-      if (!category) throw new BadRequestException('Category not found');
+    if (dto.categoryId === null) {
+      throw new BadRequestException('A product must belong to a category');
+    }
+    // Re-saving with the current category is allowed even if it was
+    // deactivated later; moving to another category requires an active one.
+    if (dto.categoryId !== undefined && dto.categoryId !== product.categoryId) {
+      await this.ensureActiveCategory(dto.categoryId);
     }
     const previousThumbnailPath = product.thumbnailPath;
     Object.assign(product, dto, updaterFields(user));
@@ -157,6 +156,19 @@ export class AdminProductService {
       { isActive, ...updaterFields(user) },
     );
     return { updated: ids.length, isActive };
+  }
+
+  /** Products may only be filed under an existing, ACTIVE category. */
+  private async ensureActiveCategory(categoryId: number) {
+    const category = await this.database.category.findOne({
+      where: { id: categoryId },
+    });
+    if (!category) throw new BadRequestException('Category not found');
+    if (!category.isActive) {
+      throw new BadRequestException(
+        'Category is inactive — choose an active category',
+      );
+    }
   }
 
   // ---- Media ----
