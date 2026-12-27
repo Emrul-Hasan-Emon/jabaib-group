@@ -139,8 +139,17 @@ export default function OrdersPage() {
               <tr key={o.id} className="border-t border-border">
                 <td className="px-4 py-2 font-medium">{o.orderNumber}</td>
                 <td className="px-4 py-2">
-                  {o.user?.name ?? '—'}
-                  {o.user?.phone && <div className="text-xs text-muted-foreground">{o.user.phone}</div>}
+                  {o.user ? (
+                    <>
+                      {o.user.name}
+                      {o.user.phone && <div className="text-xs text-muted-foreground">{o.user.phone}</div>}
+                    </>
+                  ) : (
+                    <>
+                      {o.address?.recipientName ?? '—'}
+                      <div className="text-xs text-muted-foreground">Guest</div>
+                    </>
+                  )}
                 </td>
                 <td className="px-4 py-2">
                   {o.address ? (

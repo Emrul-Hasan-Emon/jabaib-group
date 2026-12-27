@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsIn,
   IsInt,
@@ -9,6 +10,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -106,6 +108,35 @@ export class CheckoutDto {
 
 /** Same payload as checkout — preview and place must agree. */
 export class PreviewCheckoutDto extends CheckoutDto {}
+
+export class GuestCartItemDto {
+  @ApiProperty({ example: 12, description: 'The SKU (size/colour) to buy.' })
+  @IsInt()
+  productSKUId: number;
+
+  @ApiProperty({ example: 2 })
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  quantity: number;
+}
+
+/**
+ * Guest checkout: the cart lives in the visitor's browser, so its lines come
+ * with the request. Prices, stock and availability are still read from the
+ * database — only the SKU ids and quantities are taken from the client. The
+ * address must be inline (guests have no address book) and coupons need an
+ * account.
+ */
+export class GuestCheckoutDto extends CheckoutDto {
+  @ApiProperty({ type: [GuestCartItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => GuestCartItemDto)
+  items: GuestCartItemDto[];
+}
 
 export class CancelOrderDto {
   @ApiPropertyOptional({ example: 'Ordered by mistake' })

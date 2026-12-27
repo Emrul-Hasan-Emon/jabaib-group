@@ -27,9 +27,10 @@ export class Order extends BaseEntity {
   @Column({ unique: true })
   orderNumber: string;
 
-  @Column({ type: 'int' })
+  /** Null for a guest order — the customer is only on the address snapshot. */
+  @Column({ type: 'int', nullable: true })
   @Index()
-  userId: number;
+  userId: number | null;
 
   @Column({ type: 'varchar', length: 20, default: OrderStatus.PENDING })
   @Index()

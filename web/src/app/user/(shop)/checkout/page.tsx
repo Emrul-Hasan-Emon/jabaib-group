@@ -21,6 +21,8 @@ import {
   addressApi,
   checkoutApi,
   couponApi,
+  guestCheckoutApi,
+  GUEST_ORDER_KEY,
   paymentGatewayApi,
   type CheckoutPayload,
   type CheckoutPreview,
@@ -29,7 +31,6 @@ import {
   type SavedAddress,
 } from "@/lib/commerce-api";
 import { formatTaka, mediaUrl } from "@/lib/media-url";
-import { UserGuard } from "@/components/user/UserGuard";
 
 const DELIVERY_TYPES = [
   { value: "inside_dhaka", label: "Inside Dhaka", hint: "Usually 2 days" },
@@ -43,13 +44,12 @@ const COD_SLUG = "cash-on-delivery";
  * Checkout: pick (or type) an address, choose delivery + payment, apply a
  * coupon, then place the order. Every total comes from the server preview so
  * the customer never sees a number the API would not honour.
+ *
+ * Guests check out too: their bag stays in the browser and is sent with the
+ * request, the address is typed in, and coupons need an account.
  */
 export default function CheckoutPage() {
-  return (
-    <UserGuard>
-      <CheckoutForm />
-    </UserGuard>
-  );
+  return <CheckoutForm />;
 }
 
 function CheckoutForm() {
@@ -94,18 +94,30 @@ function CheckoutForm() {
   const [placeError, setPlaceError] = useState<string | null>(null);
 
   const authed = status === "authed";
+  const guest = status === "guest";
+
+  // A guest's bag is sent line by line; the server prices every SKU itself.
+  const guestItems = useMemo(
+    () =>
+      lines
+        .filter((l) => l.skuId != null)
+        .map((l) => ({ productSKUId: l.skuId as number, quantity: l.qty })),
+    [lines],
+  );
 
   useEffect(() => {
-    if (!authed) return;
-    addressApi
-      .list(api)
-      .then((rows) => {
-        setAddresses(rows);
-        const preferred = rows.find((r) => r.isDefault) ?? rows[0];
-        if (preferred) setAddressId(preferred.id);
-        setAddressMode(rows.length ? "saved" : "new");
-      })
-      .catch(() => setAddressMode("new"));
+    if (status === "loading") return;
+    if (authed) {
+      addressApi
+        .list(api)
+        .then((rows) => {
+          setAddresses(rows);
+          const preferred = rows.find((r) => r.isDefault) ?? rows[0];
+          if (preferred) setAddressId(preferred.id);
+          setAddressMode(rows.length ? "saved" : "new");
+        })
+        .catch(() => setAddressMode("new"));
+    }
     storefront
       .locationTree()
       .then(setLocations)
@@ -118,7 +130,7 @@ function CheckoutForm() {
         if (cod) setGatewayId((prev) => prev ?? cod.id);
       })
       .catch(() => setGateways([]));
-  }, [authed, api]);
+  }, [status, authed, api]);
 
   const selectedGateway = gateways.find((g) => g.id === gatewayId) ?? null;
   const isCod = selectedGateway?.slug === COD_SLUG;
@@ -149,7 +161,8 @@ function CheckoutForm() {
       transactionId: transactionId.trim() || undefined,
       ...(selectedGateway?.isManual ? { paymentMetaData: gatewayMeta } : {}),
     };
-    if (addressMode === "saved" && addressId) return { ...base, addressId };
+    if (authed && addressMode === "saved" && addressId)
+      return { ...base, addressId };
     return {
       ...base,
       recipientName: inline.recipientName.trim(),
@@ -160,6 +173,7 @@ function CheckoutForm() {
       zipCode: inline.zipCode.trim() || undefined,
     };
   }, [
+    authed,
     addressMode,
     addressId,
     inline,
@@ -193,16 +207,21 @@ function CheckoutForm() {
   const payloadReady =
     lines.length > 0 &&
     gatewayId != null &&
-    (addressMode === "saved"
+    (authed && addressMode === "saved"
       ? addressId != null
       : Boolean(inline.recipientName && inline.phone && inline.address));
 
+  const payloadKey = JSON.stringify(payload);
+  const guestItemsKey = JSON.stringify(guestItems);
+
   useEffect(() => {
-    if (!authed || !payloadReady) return;
+    if ((!authed && !guest) || !payloadReady) return;
     let alive = true;
     const timer = setTimeout(() => {
-      checkoutApi
-        .preview(api, payload)
+      (authed
+        ? checkoutApi.preview(api, payload)
+        : guestCheckoutApi.preview(api, { ...payload, items: guestItems })
+      )
         .then((res) => {
           if (!alive) return;
           setPreview(res);
@@ -221,7 +240,13 @@ function CheckoutForm() {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authed, payloadReady, JSON.stringify(payload)]);
+  }, [
+    authed,
+    guest,
+    payloadReady,
+    payloadKey,
+    guestItemsKey,
+  ]);
 
   const applyCoupon = async () => {
     const code = couponInput.trim();
@@ -250,6 +275,22 @@ function CheckoutForm() {
     setPlaceError(null);
     setPlacing(true);
     try {
+      if (!authed) {
+        const receipt = await guestCheckoutApi.place(api, {
+          ...payload,
+          items: guestItems,
+        });
+        // A guest has no order history to read this back from.
+        try {
+          sessionStorage.setItem(GUEST_ORDER_KEY, JSON.stringify(receipt));
+        } catch {
+          /* storage unavailable: the success page still shows a thank-you */
+        }
+        await clear();
+        closeDrawer();
+        router.push(`/user/checkout/success?order=${receipt.id}&guest=1`);
+        return;
+      }
       const res = await checkoutApi.place(api, payload);
       if (addressMode === "new" && saveAddress) {
         addressApi
@@ -279,21 +320,10 @@ function CheckoutForm() {
   const districts =
     divisions.find((d) => d.id === inline.divisionId)?.districts ?? [];
 
-  if (!authed) {
+  if (status === "loading") {
     return (
-      <div className="mx-auto max-w-md px-4 py-14 text-center sm:py-20">
-        <h1 className="text-xl font-extrabold text-foreground">
-          {t("Sign in to check out")}
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {t("Your bag is saved — sign in to place the order.")}
-        </p>
-        <Link
-          href="/user/login?next=/user/checkout"
-          className="mt-6 inline-block rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground"
-        >
-          {t("Sign in")}
-        </Link>
+      <div className="mx-auto max-w-md px-4 py-14 text-center text-sm text-muted-foreground sm:py-20">
+        {t("Loading…")}
       </div>
     );
   }
@@ -308,6 +338,18 @@ function CheckoutForm() {
           ? "ঠিকানা, ডেলিভারি ও পেমেন্ট নির্বাচন করুন"
           : "Choose an address, delivery and payment."}
       </p>
+      {guest && lines.length > 0 && (
+        <p className="mt-3 rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+          {t("Checking out as a guest.")}{" "}
+          <Link
+            href="/user/login?next=/user/checkout"
+            className="font-semibold text-primary underline"
+          >
+            {t("Sign in")}
+          </Link>{" "}
+          {t("to use saved addresses, coupons and order tracking.")}
+        </p>
+      )}
 
       {lines.length === 0 ? (
         <div className="mt-6 rounded-xl border border-border bg-card px-6 py-10 text-center sm:mt-8 sm:py-16">
@@ -434,15 +476,17 @@ function CheckoutForm() {
                     value={inline.zipCode}
                     onChange={(v) => setInline({ ...inline, zipCode: v })}
                   />
-                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                    <input
-                      type="checkbox"
-                      checked={saveAddress}
-                      onChange={(e) => setSaveAddress(e.target.checked)}
-                      className="accent-primary"
-                    />
-                    {t("Save this address for future orders")}
-                  </label>
+                  {authed && (
+                    <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        checked={saveAddress}
+                        onChange={(e) => setSaveAddress(e.target.checked)}
+                        className="accent-primary"
+                      />
+                      {t("Save this address for future orders")}
+                    </label>
+                  )}
                 </div>
               )}
             </section>
@@ -680,7 +724,17 @@ function CheckoutForm() {
               <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
                 <Tag size={13} /> {t("Coupon")}
               </label>
-              {appliedCoupon ? (
+              {guest ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  <Link
+                    href="/user/login?next=/user/checkout"
+                    className="font-semibold text-primary underline"
+                  >
+                    {t("Sign in")}
+                  </Link>{" "}
+                  {t("to use a coupon.")}
+                </p>
+              ) : appliedCoupon ? (
                 <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                   <span className="flex items-center gap-1.5 font-semibold">
                     <Check size={14} /> {appliedCoupon}

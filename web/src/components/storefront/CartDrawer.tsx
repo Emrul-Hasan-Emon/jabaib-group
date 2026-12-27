@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import { X, Trash2, ShoppingBag, AlertCircle } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useLocale } from '@/lib/locale';
-import { useUserAuth } from '@/lib/user-auth';
 import { mediaUrl, formatTaka } from '@/lib/media-url';
 import { QtyStepper } from './QtyStepper';
 
@@ -30,9 +29,7 @@ export function CartDrawer() {
     clearError,
   } = useCart();
   const { t } = useLocale();
-  const { status } = useUserAuth();
   const pathname = usePathname();
-  const authed = status === 'authed';
 
   return (
     <>
@@ -201,11 +198,11 @@ export function CartDrawer() {
             </div>
             {pathname !== '/user/checkout' && (
               <Link
-                href={authed ? '/user/checkout' : '/user/login?next=/user/checkout'}
+                href="/user/checkout"
                 onClick={closeDrawer}
                 className="block w-full rounded-full bg-primary py-2.5 text-center text-[13px] font-semibold text-primary-foreground transition hover:opacity-90 sm:py-3 sm:text-sm"
               >
-                {authed ? t('Proceed to checkout') : t('Sign in to checkout')}
+                {t('Proceed to checkout')}
               </Link>
             )}
             <p className="mt-2 text-center text-xs text-muted-foreground">

@@ -7,6 +7,7 @@ import { AdminOrderReturnController } from './controllers/admin-order-return.con
 import { AdminOrderReturnService } from './services/admin-order-return.service';
 import { UserOrderController } from './controllers/user-order.controller';
 import { UserCheckoutController } from './controllers/user-checkout.controller';
+import { GuestCheckoutController } from './controllers/guest-checkout.controller';
 import { UserOrderService } from './services/user-order.service';
 import { UserCheckoutService } from './services/user-checkout.service';
 import { PaymentCallbackController } from './controllers/payment-callback.controller';
@@ -23,6 +24,7 @@ import { UserPaymentGatewayService } from './services/user-payment-gateway.servi
     AdminOrderReturnController,
     UserOrderController,
     UserCheckoutController,
+    GuestCheckoutController,
     PaymentCallbackController,
     AdminPaymentGatewayController,
     UserPaymentGatewayController,

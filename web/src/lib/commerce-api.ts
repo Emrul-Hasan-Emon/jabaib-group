@@ -234,6 +234,38 @@ export const checkoutApi = {
     api.post<{ id: number }>("/v1/user/order", body),
 };
 
+/** A browser-cart line sent with a guest checkout (prices come from the server). */
+export interface GuestCartItem {
+  productSKUId: number;
+  quantity: number;
+}
+
+export type GuestCheckoutPayload = CheckoutPayload & { items: GuestCartItem[] };
+
+/** What a guest gets back after placing an order — kept for the success page. */
+export interface GuestOrderReceipt {
+  id: number;
+  orderNumber: string;
+  items: CheckoutPreview["items"];
+  address: CheckoutPreview["address"];
+  paymentMethod: string;
+  totals: CheckoutPreview["totals"];
+}
+
+/** sessionStorage key holding the last guest order for the success page. */
+export const GUEST_ORDER_KEY = "jabaibGuestOrder";
+
+/**
+ * Checkout without an account: the cart stays in the browser and is sent with
+ * the request; only the order itself is saved.
+ */
+export const guestCheckoutApi = {
+  preview: (api: CustomerApiClient, body: GuestCheckoutPayload) =>
+    api.post<CheckoutPreview>("/v1/user/guest-checkout/preview", body),
+  place: (api: CustomerApiClient, body: GuestCheckoutPayload) =>
+    api.post<GuestOrderReceipt>("/v1/user/guest-checkout/order", body),
+};
+
 // ------------------------------------------------------------------- orders --
 
 export interface OrderSummary {

@@ -80,12 +80,16 @@ export class AdminOrderService {
       qb.andWhere('order.orderNumber ILIKE :orderNumber', {
         orderNumber: `%${query.q}%`,
       });
+    // Guest orders have no account: match the delivery recipient as well.
     if (query.customerName)
-      qb.andWhere('user.name ILIKE :customerName', {
-        customerName: `%${query.customerName}%`,
-      });
+      qb.andWhere(
+        '(user.name ILIKE :customerName OR address.recipientName ILIKE :customerName)',
+        { customerName: `%${query.customerName}%` },
+      );
     if (query.mobile)
-      qb.andWhere('user.phone ILIKE :mobile', { mobile: `%${query.mobile}%` });
+      qb.andWhere('(user.phone ILIKE :mobile OR address.phone ILIKE :mobile)', {
+        mobile: `%${query.mobile}%`,
+      });
     if (query.divisionId)
       qb.andWhere('address.divisionId = :divisionId', {
         divisionId: Number(query.divisionId),

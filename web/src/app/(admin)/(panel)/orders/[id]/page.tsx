@@ -200,7 +200,9 @@ export default function OrderDetailPage() {
         <div className="rounded-xl border border-border bg-card p-5">
           <h2 className="mb-2 font-semibold">Customer</h2>
           <p className="text-sm">
-            {order.user?.name} · {order.user?.phone}
+            {order.user
+              ? `${order.user.name} · ${order.user.phone ?? ''}`
+              : `Guest (no account) · ${order.address?.recipientName ?? ''} · ${order.address?.phone ?? ''}`}
           </p>
         </div>
         <div className="rounded-xl border border-border bg-card p-5">

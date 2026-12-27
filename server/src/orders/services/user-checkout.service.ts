@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { In } from 'typeorm';
 import { DatabaseService } from '../../database/database.service';
 import { skuLabel } from '../../catalog/utils/sku-label';
 import { CartItem } from '../../database/entities/cart-item.entity';
@@ -16,6 +17,7 @@ import { OrderStatusHistory } from '../../database/entities/order-status-history
 import { PaymentStatusHistory } from '../../database/entities/payment-status-history.entity';
 import { Payment } from '../../database/entities/payment.entity';
 import { ProductSKU } from '../../database/entities/product-sku.entity';
+import { Product } from '../../database/entities/product.entity';
 import { JwtPayload } from '../../auth/jwt/jwt-payload';
 import {
   DeliveryType,
@@ -28,11 +30,18 @@ import { UserCouponService } from '../../marketing/coupon/services/user-coupon.s
 import { UserPaymentGatewayService } from './user-payment-gateway.service';
 import { manualPaymentReference } from '../utils/payment-gateway.util';
 import { nextOrderNumber } from '../utils/order-number.util';
-import { CheckoutDto } from '../dtos/user-order.dto';
+import {
+  CheckoutDto,
+  GuestCartItemDto,
+  GuestCheckoutDto,
+} from '../dtos/user-order.dto';
 import { resolveAddressLocation } from '../../customers/utils/address-location';
 
 interface PricedLine {
-  cartItem: CartItem;
+  /** The account-cart row this line came from; null for a guest's browser cart. */
+  cartItemId: number | null;
+  product: Product;
+  sku: ProductSKU;
   productId: number;
   productSKUId: number;
   name: string;
@@ -45,8 +54,21 @@ interface PricedLine {
   stock: number;
 }
 
+/** A line to price: a SKU (with product + variants loaded) and a quantity. */
+interface RawLine {
+  cartItemId: number | null;
+  sku: ProductSKU | null | undefined;
+  product: Product | null | undefined;
+  quantity: number;
+}
+
 /**
  * Checkout maths and order placement.
+ *
+ * Signed-in customers check out their account cart. Guests keep their cart in
+ * the browser and send its SKU ids and quantities with the request; nothing is
+ * stored for them until the order itself is written (with no userId — the
+ * customer is the address snapshot).
  *
  * Everything is recomputed from the database on the way in: the cart only holds
  * a price snapshot, so stock, sale prices, shipping and coupon rules are all
@@ -66,10 +88,22 @@ export class UserCheckoutService {
   // ---------------------------------------------------------------- preview --
 
   async preview(user: JwtPayload, dto: CheckoutDto) {
-    const lines = await this.pricedLines(user.id);
+    return this.previewLines(await this.cartLines(user.id), dto, user.id);
+  }
+
+  async previewGuest(dto: GuestCheckoutDto) {
+    this.assertGuestPayload(dto);
+    return this.previewLines(await this.guestLines(dto.items), dto, null);
+  }
+
+  private async previewLines(
+    lines: PricedLine[],
+    dto: CheckoutDto,
+    userId: number | null,
+  ) {
     if (!lines.length) throw new BadRequestException('Your cart is empty');
 
-    const address = await this.resolveAddress(user.id, dto);
+    const address = await this.resolveAddress(userId, dto);
     const shipping = await this.shippingFor(dto.deliveryType);
 
     const subtotal = round2(
@@ -77,9 +111,10 @@ export class UserCheckoutService {
     );
     const listTotal = round2(lines.reduce((sum, l) => sum + l.totalPrice, 0));
 
-    const coupon = dto.couponCode
-      ? await this.coupons.preview(user.id, dto.couponCode, subtotal)
-      : null;
+    const coupon =
+      dto.couponCode && userId !== null
+        ? await this.coupons.preview(userId, dto.couponCode, subtotal)
+        : null;
     const discountAmount = coupon?.valid ? coupon.discountAmount : 0;
     const deliveryCharge = Number(shipping?.charge ?? 0);
 
@@ -166,20 +201,62 @@ export class UserCheckoutService {
   // ----------------------------------------------------------- place order --
 
   async place(user: JwtPayload, dto: CheckoutDto) {
+    const cart = await this.database.cart.findOne({
+      where: { userId: user.id },
+    });
+    const placed = await this.placeLines(
+      await this.cartLines(user.id),
+      dto,
+      user.id,
+    );
+
+    // The ordered lines were removed inside the transaction; drop whatever is
+    // left (nothing, normally) and the cart row itself.
+    if (cart) {
+      await this.database.cartItem.delete({ cartId: cart.id });
+      await this.database.cart.remove(cart);
+    }
+
+    return { id: placed.id };
+  }
+
+  /**
+   * Place an order from a guest's browser cart. The response carries the
+   * order summary because a guest has no account to look the order up from.
+   */
+  async placeGuest(dto: GuestCheckoutDto) {
+    this.assertGuestPayload(dto);
+    const lines = await this.guestLines(dto.items);
+    const placed = await this.placeLines(lines, dto, null);
+    return {
+      id: placed.id,
+      orderNumber: placed.orderNumber,
+      items: lines.map((l) => this.lineView(l)),
+      address: placed.address,
+      paymentMethod: placed.paymentMethod,
+      totals: placed.totals,
+    };
+  }
+
+  private async placeLines(
+    lines: PricedLine[],
+    dto: CheckoutDto,
+    userId: number | null,
+  ) {
     // Validate before opening the transaction: address, shipping, coupon and
     // cart contents all need reads that should not happen mid-write.
-    const lines = await this.pricedLines(user.id);
     if (!lines.length) throw new BadRequestException('Your cart is empty');
-    const address = await this.resolveAddress(user.id, dto);
+    const address = await this.resolveAddress(userId, dto);
     const shipping = await this.shippingFor(dto.deliveryType);
 
     const listTotal = round2(lines.reduce((sum, l) => sum + l.totalPrice, 0));
     const subtotal = round2(
       lines.reduce((sum, l) => sum + l.totalDiscountedPrice, 0),
     );
-    const couponCheck = dto.couponCode
-      ? await this.coupons.require(user.id, dto.couponCode, subtotal)
-      : null;
+    const couponCheck =
+      dto.couponCode && userId !== null
+        ? await this.coupons.require(userId, dto.couponCode, subtotal)
+        : null;
     const couponRow = couponCheck
       ? await this.database.coupon.findOne({
           where: { code: couponCheck.code },
@@ -191,25 +268,30 @@ export class UserCheckoutService {
     const total = round2(subtotal + deliveryCharge - discountAmount);
 
     const payment = await this.resolvePayment(dto);
+    // Guests have no actor id; creatorType tells the two apart.
+    const createdBy = userId ?? undefined;
+    const creatorType = userId === null ? 'guest' : 'user';
 
-    const cart = await this.database.cart.findOne({
-      where: { userId: user.id },
-    });
-
-    const orderId = await this.database.transaction(async (manager) => {
-      // Claim the cart lines first. A second submit of the same cart (double
-      // click, two tabs) blocks on these rows and then finds nothing left to
-      // claim, so one cart can never become two orders.
-      const claimed = await manager
-        .createQueryBuilder()
-        .delete()
-        .from(CartItem)
-        .whereInIds(lines.map((l) => l.cartItem.id))
-        .execute();
-      if ((claimed.affected ?? 0) !== lines.length) {
-        throw new ConflictException(
-          'Your cart changed while placing the order — please review it and try again',
-        );
+    const order = await this.database.transaction(async (manager) => {
+      // Claim the account-cart lines first. A second submit of the same cart
+      // (double click, two tabs) blocks on these rows and then finds nothing
+      // left to claim, so one cart can never become two orders. A guest cart
+      // is in the browser, so there is nothing to claim.
+      const cartItemIds = lines
+        .map((l) => l.cartItemId)
+        .filter((id): id is number => id !== null);
+      if (cartItemIds.length) {
+        const claimed = await manager
+          .createQueryBuilder()
+          .delete()
+          .from(CartItem)
+          .whereInIds(cartItemIds)
+          .execute();
+        if ((claimed.affected ?? 0) !== cartItemIds.length) {
+          throw new ConflictException(
+            'Your cart changed while placing the order — please review it and try again',
+          );
+        }
       }
 
       // Consume the coupon under its row lock so concurrent orders cannot
@@ -227,9 +309,9 @@ export class UserCheckoutService {
             'This coupon has reached its usage limit',
           );
         }
-        if (couponRow.perUserLimit > 0) {
+        if (couponRow.perUserLimit > 0 && userId !== null) {
           const mine = await manager.count(CouponHistoryLog, {
-            where: { couponId: couponRow.id, userId: user.id },
+            where: { couponId: couponRow.id, userId },
           });
           if (mine >= couponRow.perUserLimit) {
             throw new BadRequestException(
@@ -243,7 +325,7 @@ export class UserCheckoutService {
       const order = await manager.save(
         manager.create(Order, {
           orderNumber,
-          userId: user.id,
+          userId,
           status: OrderStatus.PENDING,
           deliveryType: dto.deliveryType,
           couponId: couponRow?.id,
@@ -257,8 +339,8 @@ export class UserCheckoutService {
           paymentGatewayId: payment.gatewayId,
           paymentStatus: PaymentStatus.DUE,
           note: dto.note?.trim() || undefined,
-          createdBy: user.id,
-          creatorType: 'user',
+          createdBy,
+          creatorType,
         }),
       );
 
@@ -275,8 +357,8 @@ export class UserCheckoutService {
             unitDiscountedPricePrice: line.unitDiscountedPrice,
             totalPrice: line.totalPrice,
             totalDiscountedPrice: line.totalDiscountedPrice,
-            createdBy: user.id,
-            creatorType: 'user',
+            createdBy,
+            creatorType,
           }),
         );
       }
@@ -309,8 +391,8 @@ export class UserCheckoutService {
           divisionId: address.divisionId,
           districtId: address.districtId,
           zipCode: address.zipCode,
-          createdBy: user.id,
-          creatorType: 'user',
+          createdBy,
+          creatorType,
         }),
       );
 
@@ -323,8 +405,8 @@ export class UserCheckoutService {
           transactionId: payment.transactionId,
           // Manual proof (txnId / account details) submitted by the customer.
           metaData: payment.metaData ?? undefined,
-          createdBy: user.id,
-          creatorType: 'user',
+          createdBy,
+          creatorType,
         }),
       );
 
@@ -333,8 +415,8 @@ export class UserCheckoutService {
           orderId: order.id,
           status: OrderStatus.PENDING,
           note: 'Order placed',
-          createdBy: user.id,
-          creatorType: 'user',
+          createdBy,
+          creatorType,
         }),
       );
 
@@ -343,8 +425,8 @@ export class UserCheckoutService {
           orderId: order.id,
           status: PaymentStatus.DUE,
           note: 'Order placed',
-          createdBy: user.id,
-          creatorType: 'user',
+          createdBy,
+          creatorType,
         }),
       );
 
@@ -352,41 +434,51 @@ export class UserCheckoutService {
         await manager.save(
           manager.create(CouponHistoryLog, {
             couponId: couponRow.id,
-            userId: user.id,
+            userId: userId as number,
             orderId: order.id,
             couponCode: couponRow.code,
             discountAmount: couponCheck.discountAmount,
             orderTotal: total,
-            createdBy: user.id,
-            creatorType: 'user',
+            createdBy,
+            creatorType,
           }),
         );
       }
 
-      return order.id;
+      return order;
     });
 
-    // The ordered lines were removed inside the transaction; drop whatever is
-    // left (nothing, normally) and the cart row itself.
-    if (cart) {
-      await this.database.cartItem.delete({ cartId: cart.id });
-      await this.database.cart.remove(cart);
-    }
-
-    return { id: orderId };
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      address,
+      paymentMethod: payment.method,
+      totals: {
+        itemCount: lines.reduce((n, l) => n + l.quantity, 0),
+        listTotal,
+        subtotal,
+        deliveryCharge,
+        discountAmount,
+        total,
+      },
+    };
   }
 
   // ----------------------------------------------------------------- helpers --
 
-  /**
-   * Cart lines re-priced from the live SKUs: sale windows may have opened or
-   * closed since the item was added, and stock may have moved.
-   */
-  private async pricedLines(userId: number): Promise<PricedLine[]> {
-    const cart = await this.database.cart.findOne({
-      where: { userId },
-      relations: { items: true },
-    });
+  /** Coupons and the address book belong to accounts. */
+  private assertGuestPayload(dto: GuestCheckoutDto) {
+    if (dto.couponCode?.trim()) {
+      throw new BadRequestException('Sign in to use a coupon');
+    }
+    if (dto.addressId) {
+      throw new BadRequestException('Enter the delivery address');
+    }
+  }
+
+  /** The signed-in customer's account cart. */
+  private async cartLines(userId: number): Promise<PricedLine[]> {
+    const cart = await this.database.cart.findOne({ where: { userId } });
     if (!cart) return [];
 
     const items = await this.database.cartItem.find({
@@ -397,9 +489,53 @@ export class UserCheckoutService {
       },
       order: { id: 'ASC' },
     });
+    return this.priceLines(
+      items.map((item) => ({
+        cartItemId: item.id,
+        sku: item.sku,
+        product: item.product,
+        quantity: item.quantity,
+      })),
+    );
+  }
 
-    const lines: PricedLine[] = [];
+  /**
+   * A guest's browser cart: only SKU ids and quantities are trusted from the
+   * client. The same SKU twice is one line.
+   */
+  private async guestLines(items: GuestCartItemDto[]): Promise<PricedLine[]> {
+    const quantities = new Map<number, number>();
     for (const item of items) {
+      quantities.set(
+        item.productSKUId,
+        (quantities.get(item.productSKUId) ?? 0) + item.quantity,
+      );
+    }
+    const skus = await this.database.productSKU.find({
+      where: { id: In([...quantities.keys()]) },
+      relations: {
+        product: true,
+        skuVariants: { attribute: true, attributeValue: true },
+      },
+    });
+    const byId = new Map(skus.map((sku) => [sku.id, sku]));
+    return this.priceLines(
+      [...quantities].map(([skuId, quantity]) => ({
+        cartItemId: null,
+        sku: byId.get(skuId),
+        product: byId.get(skuId)?.product,
+        quantity,
+      })),
+    );
+  }
+
+  /**
+   * Lines re-priced from the live SKUs: sale windows may have opened or
+   * closed since the item was added, and stock may have moved.
+   */
+  private priceLines(raw: RawLine[]): PricedLine[] {
+    const lines: PricedLine[] = [];
+    for (const item of raw) {
       const sku = item.sku;
       const product = item.product;
       if (
@@ -424,7 +560,9 @@ export class UserCheckoutService {
       const unitPrice = Number(sku.price);
       const unitDiscountedPrice = effectiveSkuPrice(sku);
       lines.push({
-        cartItem: item,
+        cartItemId: item.cartItemId,
+        product,
+        sku,
         productId: product.id,
         productSKUId: sku.id,
         name: product.name,
@@ -451,14 +589,13 @@ export class UserCheckoutService {
   }
 
   private lineView(line: PricedLine) {
-    const product = line.cartItem.product;
     return {
       productId: line.productId,
       productSKUId: line.productSKUId,
       name: line.name,
-      slug: product?.slug,
-      image: product?.thumbnailUrl ?? null,
-      skuLabel: skuLabel(line.cartItem.sku),
+      slug: line.product.slug,
+      image: line.product.thumbnailUrl ?? null,
+      skuLabel: skuLabel(line.sku),
       quantity: line.quantity,
       unitPrice: line.unitPrice,
       unitDiscountedPrice: line.unitDiscountedPrice,
@@ -468,8 +605,8 @@ export class UserCheckoutService {
   }
 
   /** Saved address (must belong to the caller) or the inline snapshot. */
-  private async resolveAddress(userId: number, dto: CheckoutDto) {
-    if (dto.addressId) {
+  private async resolveAddress(userId: number | null, dto: CheckoutDto) {
+    if (dto.addressId && userId !== null) {
       const saved = await this.database.address.findOne({
         where: { id: dto.addressId, userId },
       });
