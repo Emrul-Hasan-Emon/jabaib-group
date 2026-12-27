@@ -39,7 +39,11 @@ export class UserLocationService {
 
   /** Active divisions for one country (lighter than the full tree). */
   async divisions(countryId?: number) {
-    const where: Record<string, unknown> = { isActive: true };
+    // A division is only pickable while its country is active (and not deleted).
+    const where: Record<string, unknown> = {
+      isActive: true,
+      country: { isActive: true },
+    };
     if (countryId) where.countryId = Number(countryId);
     return this.database.division.find({
       where,
@@ -50,7 +54,12 @@ export class UserLocationService {
 
   /** Active districts for one division. */
   async districts(divisionId?: number) {
-    const where: Record<string, unknown> = { isActive: true };
+    // Same cascade as the tree: an active district under an inactive/deleted
+    // division or country must not be offered.
+    const where: Record<string, unknown> = {
+      isActive: true,
+      division: { isActive: true, country: { isActive: true } },
+    };
     if (divisionId) where.divisionId = Number(divisionId);
     return this.database.district.find({
       where,
