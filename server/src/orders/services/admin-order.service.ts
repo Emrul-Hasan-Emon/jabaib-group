@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { DatabaseService } from '../../database/database.service';
+import { parseDateRange } from '../utils/date-range.util';
 import { JwtPayload } from '../../auth/jwt/jwt-payload';
 import {
   Pagination,
@@ -93,11 +94,9 @@ export class AdminOrderService {
       qb.andWhere('address.districtId = :districtId', {
         districtId: Number(query.districtId),
       });
-    const start = query.startDate ?? query.from;
-    const end = query.endDate ?? query.to;
-    if (start)
-      qb.andWhere('order.createdAt >= :start', { start: new Date(start) });
-    if (end) qb.andWhere('order.createdAt <= :end', { end: new Date(end) });
+    const { start, end } = parseDateRange(query);
+    if (start) qb.andWhere('order.createdAt >= :start', { start });
+    if (end) qb.andWhere('order.createdAt <= :end', { end });
 
     const [data, count] = await qb.getManyAndCount();
     return getPaginateData(data, count, pagination);
