@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useLocale } from '@/lib/locale';
+import { telHref, useSiteSettings } from '@/lib/site-settings';
 
 /* lucide dropped brand glyphs — tiny inline SVGs keep the footer crisp. */
 function FacebookIcon() {
@@ -30,6 +31,14 @@ function YoutubeIcon() {
 
 export function SiteFooter() {
   const { t } = useLocale();
+  // Contact details and social links are set in System Settings; anything
+  // unset is simply not shown.
+  const site = useSiteSettings();
+  const socials = [
+    { href: site.facebook_url, label: 'Facebook', Icon: FacebookIcon },
+    { href: site.instagram_url, label: 'Instagram', Icon: InstagramIcon },
+    { href: site.youtube_url, label: 'YouTube', Icon: YoutubeIcon },
+  ].filter((s) => s.href);
   return (
     <footer className="mt-10 bg-topbar text-topbar-foreground">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -41,17 +50,22 @@ export function SiteFooter() {
               'বাংলাদেশে তৈরি পোশাক ব্র্যান্ড — প্রতিদিনের জন্য মানসম্মত, প্রিমিয়াম পোশাক।',
             )}
           </p>
-          <div className="mt-4 flex gap-3 text-white/70">
-            <a href="#" aria-label="Facebook" className="rounded-full bg-white/10 p-2 hover:bg-white/20">
-              <FacebookIcon />
-            </a>
-            <a href="#" aria-label="Instagram" className="rounded-full bg-white/10 p-2 hover:bg-white/20">
-              <InstagramIcon />
-            </a>
-            <a href="#" aria-label="YouTube" className="rounded-full bg-white/10 p-2 hover:bg-white/20">
-              <YoutubeIcon />
-            </a>
-          </div>
+          {socials.length > 0 && (
+            <div className="mt-4 flex gap-3 text-white/70">
+              {socials.map(({ href, label, Icon }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={label}
+                  className="rounded-full bg-white/10 p-2 hover:bg-white/20"
+                >
+                  <Icon />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
         <div>
           <h4 className="mb-3 font-semibold text-white">{t('Shop')}</h4>
@@ -65,9 +79,13 @@ export function SiteFooter() {
         <div>
           <h4 className="mb-3 font-semibold text-white">{t('Support')}</h4>
           <ul className="space-y-2 text-white/60">
-            <li><a href="mailto:info@jabaib.com" className="hover:text-white">info@jabaib.com</a></li>
-            <li><a href="tel:+8801000000000" className="hover:text-white">+880 1XXX-XXXXXX</a></li>
-            <li><span className="cursor-default">{t('Dhaka, Bangladesh')}</span></li>
+            {site.support_email && (
+              <li><a href={`mailto:${site.support_email}`} className="hover:text-white">{site.support_email}</a></li>
+            )}
+            {site.support_phone && (
+              <li><a href={telHref(site.support_phone)} className="hover:text-white">{site.support_phone}</a></li>
+            )}
+            <li><span className="cursor-default">{site.shop_address ?? t('Dhaka, Bangladesh')}</span></li>
           </ul>
         </div>
         <div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAdminAuth } from "@/lib/admin-auth";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { DetailsModal } from "@/components/admin/DetailsModal";
+import { mediaUrl } from "@/lib/media-url";
 
 interface Gateway {
   id: number;
@@ -125,7 +126,7 @@ export default function PaymentGatewaysPage() {
                     {row.iconUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={row.iconUrl}
+                        src={mediaUrl(row.iconUrl)}
                         alt=""
                         className="h-6 w-6 rounded object-cover"
                       />

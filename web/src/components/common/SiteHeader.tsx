@@ -16,6 +16,7 @@ import { useLocale } from '@/lib/locale';
 import { useCart } from '@/lib/cart';
 import { useUserAuth } from '@/lib/user-auth';
 import { storefront, type CategoryNode } from '@/lib/storefront';
+import { telHref, useSiteSettings } from '@/lib/site-settings';
 import { LangToggle } from './LangToggle';
 
 /**
@@ -26,6 +27,7 @@ export function SiteHeader() {
   const { t } = useLocale();
   const { count, openDrawer } = useCart();
   const { status } = useUserAuth();
+  const site = useSiteSettings();
   const authed = status === 'authed';
   const router = useRouter();
   const pathname = usePathname();
@@ -69,23 +71,25 @@ export function SiteHeader() {
       <div className="bg-topbar text-[11px] text-topbar-foreground">
         <div className="mx-auto hidden h-9 max-w-6xl items-center justify-between gap-3 px-4 sm:flex">
           <div className="flex min-w-0 items-center gap-4">
-            <a
-              href="tel:+8801000000000"
-              className="flex shrink-0 items-center gap-1.5 hover:opacity-80"
-            >
-              <Phone size={11} /> +880 1XXX-XXXXXX
-            </a>
-            <a
-              href="mailto:info@jabaib.com"
-              className="hidden items-center gap-1.5 hover:opacity-80 sm:flex"
-            >
-              <Mail size={11} /> info@jabaib.com
-            </a>
+            {/* Contact details come from System Settings (support_phone / support_email). */}
+            {site.support_phone && (
+              <a
+                href={telHref(site.support_phone)}
+                className="flex shrink-0 items-center gap-1.5 hover:opacity-80"
+              >
+                <Phone size={11} /> {site.support_phone}
+              </a>
+            )}
+            {site.support_email && (
+              <a
+                href={`mailto:${site.support_email}`}
+                className="hidden items-center gap-1.5 hover:opacity-80 sm:flex"
+              >
+                <Mail size={11} /> {site.support_email}
+              </a>
+            )}
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden text-white/60 md:inline">
-              {t('Free delivery on orders over ৳2,000')}
-            </span>
             <LangToggle onDark />
           </div>
         </div>

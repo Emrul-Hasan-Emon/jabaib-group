@@ -306,6 +306,12 @@ describe('QA config — payment gateways', () => {
     res = await call('patch', `/v1/admin/payment-gateway/${ids.bkash}`, { iconUrl: second.body.url, iconPath: second.body.path });
     expect(await staticStatus(server.baseUrl, first.body.path)).toBe(404);
     expect(await staticStatus(server.baseUrl, second.body.path)).toBe(200);
+    // The storefront and admin load it from another origin (api.… vs the
+    // site): a same-origin resource policy would make browsers block it.
+    const served = await fetch(`${server.baseUrl}/${second.body.path}`);
+    expect(served.headers.get('cross-origin-resource-policy')).toBe(
+      'cross-origin',
+    );
 
     res = await call('delete', `/v1/admin/payment-gateway/${ids.bkash}/icon`);
     expect(res.status).toBe(200);

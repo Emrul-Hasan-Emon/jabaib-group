@@ -217,6 +217,21 @@ describe('QA config — settings, shipping zones and locations', () => {
       });
       expect((await call('get', '/v1/admin/system-setting/999999')).status).toBe(404);
     });
+
+    it('exposes only the storefront keys publicly, skipping blank values', async () => {
+      await call('post', '/v1/admin/system-setting', { key: 'support_phone', value: '+880 1711-000000', group: 'contact' });
+      await call('post', '/v1/admin/system-setting', { key: 'support_email', value: '   ', group: 'contact' });
+      await call('post', '/v1/admin/system-setting', { key: 'facebook_url', value: 'https://facebook.com/jabaib', group: 'social' });
+      await call('post', '/v1/admin/system-setting', { key: 'payment_secret', value: 'do-not-leak', group: 'payment' });
+
+      const res = await pub('/v1/user/site-settings');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        site_name: 'Jabaib',
+        support_phone: '+880 1711-000000',
+        facebook_url: 'https://facebook.com/jabaib',
+      });
+    });
   });
 
   // ----------------------------------------------------- shipping zones --

@@ -16,6 +16,7 @@ import { AdminCountryService } from './services/admin-country.service';
 import { AdminDivisionService } from './services/admin-division.service';
 import { AdminDistrictService } from './services/admin-district.service';
 import { UserLocationController } from './controllers/user-location.controller';
+import { UserSiteSettingController } from './controllers/user-site-setting.controller';
 import { UserLocationService } from './services/user-location.service';
 
 @Module({
@@ -28,6 +29,7 @@ import { UserLocationService } from './services/user-location.service';
     AdminDivisionController,
     AdminDistrictController,
     UserLocationController,
+    UserSiteSettingController,
   ],
   providers: [
     AdminPageSettingService,

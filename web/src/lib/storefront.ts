@@ -224,7 +224,20 @@ export interface ProductQuery {
   sort?: ProductSort;
 }
 
+/** Public store details from System Settings (unset keys are absent). */
+export interface SiteSettings {
+  site_name?: string;
+  site_name_bn?: string;
+  support_phone?: string;
+  support_email?: string;
+  shop_address?: string;
+  facebook_url?: string;
+  instagram_url?: string;
+  youtube_url?: string;
+}
+
 export const storefront = {
+  siteSettings: () => get<SiteSettings>('user/site-settings'),
   products: (params: ProductQuery = {}) =>
     get<Paginated<ProductSummary>>(
       `user/product${qs({ page: params.page ?? 0, size: params.size ?? 20, q: params.q, categoryId: params.categoryId, collectionId: params.collectionId, isFeatured: params.isFeatured ? 'true' : undefined, attrValues: params.attrValues, sort: params.sort })}`,

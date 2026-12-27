@@ -21,7 +21,16 @@ async function bootstrap() {
   // Security headers. CSP is disabled so Swagger UI's CDN assets keep working
   // while every other helmet default (X-Content-Type-Options, Referrer-Policy,
   // frame/embedding guards, ...) stays on.
-  app.use(helmet({ contentSecurityPolicy: false }));
+  // Cross-Origin-Resource-Policy must allow other origins: the storefront and
+  // admin (jabaibgroup.com, admin.…) load uploaded images from the API's own
+  // origin (api.…), and helmet's default "same-origin" makes browsers block
+  // every one of them.
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   const config = app.get(ConfigService);
   // CORS: comma-separated allow-list from CORS_ORIGINS, e.g. "https://jabaib.com,https://admin.jabaib.com".

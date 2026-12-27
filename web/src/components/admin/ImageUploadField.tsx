@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { ImageIcon, RefreshCw, UploadCloud, X } from 'lucide-react';
 import { uploadImage, type UploadFeature } from '@/lib/admin-upload';
+import { mediaUrl } from '@/lib/media-url';
 
 interface ImageUploadFieldProps {
   /** Field title shown above the control. */
@@ -81,7 +82,7 @@ export function ImageUploadField({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={value}
+              src={mediaUrl(value)}
               alt={label}
               className={`h-full w-full object-cover ${round ? 'rounded-full' : ''}`}
             />
