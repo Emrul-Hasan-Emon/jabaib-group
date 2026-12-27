@@ -59,7 +59,7 @@ export class UserProductService {
     }
 
     const [data, count] = await this.database.product.findAndCount({
-      where,
+      where: this.withSearch(where, q),
       relations: { category: true, collection: true, media: true, skus: true },
       order:
         sort === 'name-asc'
@@ -204,11 +204,19 @@ export class UserProductService {
       isPublished: true,
       isActive: true,
     };
-    if (query.q) where.name = ILike(`%${query.q.trim()}%`);
     if (categoryIds) where.categoryId = In(categoryIds);
     if (query.collectionId) where.collectionId = Number(query.collectionId);
     if (query.isFeatured === 'true') where.isFeatured = true;
     return { where, q: query.q?.trim() };
+  }
+
+  /** Search matches the English OR the Bangla name (same as price sorting). */
+  private withSearch(where: Record<string, unknown>, q: string | undefined) {
+    if (!q) return where;
+    return [
+      { ...where, name: ILike(`%${q}%`) },
+      { ...where, nameBN: ILike(`%${q}%`) },
+    ];
   }
 
   private normalizeSort(raw?: string): ProductSort {
@@ -235,7 +243,9 @@ export class UserProductService {
     attributeScopedIds: number[] | null = null,
     categoryIds: number[] | null = null,
   ) {
-    const count = await this.database.product.count({ where });
+    const count = await this.database.product.count({
+      where: this.withSearch(where, q),
+    });
 
     const qb = this.database.product
       .createQueryBuilder('p')

@@ -138,11 +138,17 @@ describe('UserProductService (storefront catalog)', () => {
         { categoryId: '3', q: 'shirt' },
       );
       expect(categoryService.descendantIds).toHaveBeenCalledWith(3);
-      const where = db.product.findAndCount.mock.calls[0][0].where;
-      expect((where.categoryId as { value: number[] }).value).toEqual([
-        3, 5, 6,
-      ]);
-      expect(where.isPublished).toBe(true);
+      // q matches the English OR the Bangla name: one clause per column.
+      const clauses = db.product.findAndCount.mock.calls[0][0].where;
+      expect(clauses).toHaveLength(2);
+      for (const where of clauses) {
+        expect((where.categoryId as { value: number[] }).value).toEqual([
+          3, 5, 6,
+        ]);
+        expect(where.isPublished).toBe(true);
+      }
+      expect(clauses[0].name.value).toBe('%shirt%');
+      expect(clauses[1].nameBN.value).toBe('%shirt%');
     });
 
     it('falls back to newest when sort is unknown', async () => {
