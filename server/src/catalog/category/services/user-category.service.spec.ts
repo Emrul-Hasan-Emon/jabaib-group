@@ -42,11 +42,11 @@ describe('UserCategoryService.listActive (parentId filter)', () => {
 /** Men(1) -> Shirts(2) -> Oxford(4); Men(1) -> Bottoms(3); Sarees(5) is a root with no children. */
 function familyTree() {
   return [
-    { id: 1, parentId: null },
-    { id: 2, parentId: 1 },
-    { id: 3, parentId: 1 },
-    { id: 4, parentId: 2 },
-    { id: 5, parentId: null },
+    { id: 1, parentId: null, isActive: true },
+    { id: 2, parentId: 1, isActive: true },
+    { id: 3, parentId: 1, isActive: true },
+    { id: 4, parentId: 2, isActive: true },
+    { id: 5, parentId: null, isActive: true },
   ];
 }
 

@@ -13,11 +13,12 @@ interface Category {
   id: number;
   name: string;
   parentId: number | null;
+  isActive?: boolean;
 }
 interface Option { id: number; name: string }
 
-interface AttributeValue { id: number; name: string; attributeId: number }
-interface Attribute { id: number; name: string; values: AttributeValue[] }
+interface AttributeValue { id: number; name: string; attributeId: number; isActive?: boolean }
+interface Attribute { id: number; name: string; isActive?: boolean; values: AttributeValue[] }
 
 interface Media {
   id: number;
@@ -46,17 +47,25 @@ const emptyBasic = {
 };
 
 /** Flat category list → indented tree options. */
-function categoryOptions(categories: Category[]): Array<{ id: number; label: string }> {
+function categoryOptions(
+  categories: Category[],
+): Array<{ id: number; label: string; disabled: boolean }> {
   const children = new Map<number | null, Category[]>();
   for (const c of categories) {
     const key = c.parentId ?? null;
     if (!children.has(key)) children.set(key, []);
     children.get(key)!.push(c);
   }
-  const out: Array<{ id: number; label: string }> = [];
+  const out: Array<{ id: number; label: string; disabled: boolean }> = [];
   const walk = (parentId: number | null, depth: number) => {
     for (const c of children.get(parentId) ?? []) {
-      out.push({ id: c.id, label: `${'—'.repeat(depth)}${c.name}` });
+      // Products may only be filed under an active category (server rule).
+      const inactive = c.isActive === false;
+      out.push({
+        id: c.id,
+        label: `${'—'.repeat(depth)}${c.name}${inactive ? ' (inactive)' : ''}`,
+        disabled: inactive,
+      });
       walk(c.id, depth + 1);
     }
   };
@@ -341,7 +350,7 @@ export function ProductForm({ productId }: { productId?: number }) {
             <select className="mt-1 w-full rounded-md border border-input px-3 py-2" required value={basic.categoryId} onChange={(e) => setBasic({ ...basic, categoryId: e.target.value })}>
               <option value="">Select…</option>
               {treeOptions.map((o) => (
-                <option key={o.id} value={o.id}>{o.label}</option>
+                <option key={o.id} value={o.id} disabled={o.disabled}>{o.label}</option>
               ))}
             </select>
           </label>
@@ -555,7 +564,7 @@ export function ProductForm({ productId }: { productId?: number }) {
                     }}
                   >
                     <option value="">Attribute…</option>
-                    {attributes.map((a) => (
+                    {attributes.filter((a) => a.isActive !== false).map((a) => (
                       <option key={a.id} value={a.id}>{a.name}</option>
                     ))}
                   </select>
@@ -570,7 +579,7 @@ export function ProductForm({ productId }: { productId?: number }) {
                     disabled={!row.attributeId}
                   >
                     <option value="">Value…</option>
-                    {attributes.find((a) => a.id === Number(row.attributeId))?.values?.map((v) => (
+                    {attributes.find((a) => a.id === Number(row.attributeId))?.values?.filter((v) => v.isActive !== false).map((v) => (
                       <option key={v.id} value={v.id}>{v.name}</option>
                     ))}
                   </select>

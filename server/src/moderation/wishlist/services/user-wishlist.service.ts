@@ -35,11 +35,15 @@ export class UserWishlistService {
       },
       order: { id: 'DESC' },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      addedAt: row.createdAt,
-      product: productToSummary(row.product),
-    }));
+    // Hide products that were deleted, deactivated or unpublished since
+    // being saved — they are no longer visible anywhere on the storefront.
+    return rows
+      .filter((row) => row.product?.isActive && row.product.isPublished)
+      .map((row) => ({
+        id: row.id,
+        addedAt: row.createdAt,
+        product: productToSummary(row.product),
+      }));
   }
 
   async add(userId: number, productId: number) {

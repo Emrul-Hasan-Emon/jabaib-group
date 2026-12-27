@@ -1,10 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Matches,
+} from 'class-validator';
 
 export class CreateCollectionDto {
   @ApiProperty()
   @IsString()
   @MaxLength(250)
+  @Matches(/\S/, { message: 'name must not be empty' })
   name: string;
 
   @ApiPropertyOptional()

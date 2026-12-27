@@ -17,6 +17,8 @@ function wishlistRow(partial: Record<string, unknown> = {}) {
       description: null,
       thumbnailUrl: 'jabaib/product/8.png',
       isFeatured: false,
+      isActive: true,
+      isPublished: true,
       category: null,
       collection: null,
       media: [],
@@ -94,6 +96,18 @@ describe('UserWishlistService (customer wishlist)', () => {
           inStock: true,
         }),
       );
+    });
+
+    it('drops rows whose product was deleted, deactivated or unpublished', async () => {
+      const base = wishlistRow();
+      db.wishlist.find.mockResolvedValue([
+        { ...base, id: 2, product: null },
+        { ...base, id: 3, product: { ...base.product, isActive: false } },
+        { ...base, id: 4, product: { ...base.product, isPublished: false } },
+        base,
+      ]);
+      const result = await service.list(7);
+      expect(result.map((r) => r.id)).toEqual([1]);
     });
   });
 

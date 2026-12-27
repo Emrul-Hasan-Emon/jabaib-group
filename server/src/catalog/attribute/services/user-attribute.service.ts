@@ -5,11 +5,16 @@ import { DatabaseService } from '../../../database/database.service';
 export class UserAttributeService {
   constructor(private readonly database: DatabaseService) {}
 
+  /** Active attributes with only their ACTIVE values, in display order. */
   async listActive() {
-    return this.database.attribute.find({
+    const attributes = await this.database.attribute.find({
       where: { isActive: true },
       relations: { values: true },
-      order: { id: 'ASC' },
+      order: { id: 'ASC', values: { sortOrder: 'ASC', id: 'ASC' } },
     });
+    return attributes.map((attribute) => ({
+      ...attribute,
+      values: (attribute.values ?? []).filter((value) => value.isActive),
+    }));
   }
 }

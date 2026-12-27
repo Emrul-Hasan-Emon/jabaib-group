@@ -138,11 +138,17 @@ describe('UserProductService (storefront catalog)', () => {
         { categoryId: '3', q: 'shirt' },
       );
       expect(categoryService.descendantIds).toHaveBeenCalledWith(3);
-      const where = db.product.findAndCount.mock.calls[0][0].where;
-      expect((where.categoryId as { value: number[] }).value).toEqual([
-        3, 5, 6,
-      ]);
-      expect(where.isPublished).toBe(true);
+      // q matches the English OR the Bangla name: one clause per column.
+      const clauses = db.product.findAndCount.mock.calls[0][0].where;
+      expect(clauses).toHaveLength(2);
+      for (const where of clauses) {
+        expect((where.categoryId as { value: number[] }).value).toEqual([
+          3, 5, 6,
+        ]);
+        expect(where.isPublished).toBe(true);
+      }
+      expect(clauses[0].name.value).toBe('%shirt%');
+      expect(clauses[1].nameBN.value).toBe('%shirt%');
     });
 
     it('falls back to newest when sort is unknown', async () => {
@@ -184,15 +190,38 @@ describe('UserProductService (storefront catalog)', () => {
   describe('facets', () => {
     it('returns active attributes with counts for in-scope values only', async () => {
       db.productSKUVariant.createQueryBuilder.mockReturnValue(
-        variantQb([{ attributeValueId: '11', count: '2' }]),
+        variantQb([
+          { attributeValueId: '11', count: '2' },
+          { attributeValueId: '12', count: '4' },
+        ]),
       );
       db.attribute.find.mockResolvedValue([
         {
           id: 1,
           name: 'Size',
           values: [
-            { id: 10, name: 'S', nameBN: null, colorCode: null },
-            { id: 11, name: 'M', nameBN: null, colorCode: null },
+            {
+              id: 10,
+              name: 'S',
+              nameBN: null,
+              colorCode: null,
+              isActive: true,
+            },
+            {
+              id: 11,
+              name: 'M',
+              nameBN: null,
+              colorCode: null,
+              isActive: true,
+            },
+            // Deactivated value: hidden even though SKUs still carry it.
+            {
+              id: 12,
+              name: 'L',
+              nameBN: null,
+              colorCode: null,
+              isActive: false,
+            },
           ],
         },
       ]);

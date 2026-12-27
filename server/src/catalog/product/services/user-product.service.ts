@@ -6,6 +6,7 @@ import {
   getPaginateData,
 } from '../../../common/decorators/pagination-params';
 import { Product } from '../../../database/entities/product.entity';
+import { ProductSKU } from '../../../database/entities/product-sku.entity';
 import { pricingFromSkus, productToSummary } from '../utils/product-summary';
 import { UserCategoryService } from '../../category/services/user-category.service';
 
@@ -58,7 +59,7 @@ export class UserProductService {
     }
 
     const [data, count] = await this.database.product.findAndCount({
-      where,
+      where: this.withSearch(where, q),
       relations: { category: true, collection: true, media: true, skus: true },
       order:
         sort === 'name-asc'
@@ -127,7 +128,7 @@ export class UserProductService {
     }[] = [];
     for (const attr of attributes) {
       const values = (attr.values ?? [])
-        .filter((v) => counts.has(v.id))
+        .filter((v) => v.isActive && counts.has(v.id))
         .map((v) => ({
           valueId: v.id,
           value: v.name,
@@ -179,8 +180,7 @@ export class UserProductService {
         skus: { skuVariants: { attribute: true, attributeValue: true } },
       },
     });
-    if (!product) return null;
-    return { ...product, pricing: pricingFromSkus(product.skus ?? []) };
+    return product ? toStorefrontDetail(product) : null;
   }
 
   async findBySlug(slug: string) {
@@ -193,8 +193,7 @@ export class UserProductService {
         skus: { skuVariants: { attribute: true, attributeValue: true } },
       },
     });
-    if (!product) return null;
-    return { ...product, pricing: pricingFromSkus(product.skus ?? []) };
+    return product ? toStorefrontDetail(product) : null;
   }
 
   private buildWhere(
@@ -205,11 +204,19 @@ export class UserProductService {
       isPublished: true,
       isActive: true,
     };
-    if (query.q) where.name = ILike(`%${query.q.trim()}%`);
     if (categoryIds) where.categoryId = In(categoryIds);
     if (query.collectionId) where.collectionId = Number(query.collectionId);
     if (query.isFeatured === 'true') where.isFeatured = true;
     return { where, q: query.q?.trim() };
+  }
+
+  /** Search matches the English OR the Bangla name (same as price sorting). */
+  private withSearch(where: Record<string, unknown>, q: string | undefined) {
+    if (!q) return where;
+    return [
+      { ...where, name: ILike(`%${q}%`) },
+      { ...where, nameBN: ILike(`%${q}%`) },
+    ];
   }
 
   private normalizeSort(raw?: string): ProductSort {
@@ -236,7 +243,9 @@ export class UserProductService {
     attributeScopedIds: number[] | null = null,
     categoryIds: number[] | null = null,
   ) {
-    const count = await this.database.product.count({ where });
+    const count = await this.database.product.count({
+      where: this.withSearch(where, q),
+    });
 
     const qb = this.database.product
       .createQueryBuilder('p')
@@ -296,4 +305,25 @@ export class UserProductService {
 
     return getPaginateData(items.map(productToSummary), count, pagination);
   }
+}
+
+/**
+ * Storefront product detail: only ACTIVE SKUs and media reach customers,
+ * and the admin-only buying price is stripped from every SKU.
+ */
+function toStorefrontDetail(product: Product) {
+  const skus = (product.skus ?? [])
+    .filter((sku) => sku.isActive)
+    .map((sku) => {
+      const publicSku: Partial<ProductSKU> = { ...sku };
+      delete publicSku.myBuyingPrice;
+      return publicSku;
+    });
+  const media = (product.media ?? []).filter((m) => m.isActive);
+  return {
+    ...product,
+    skus,
+    media,
+    pricing: pricingFromSkus(product.skus ?? []),
+  };
 }
