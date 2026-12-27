@@ -75,7 +75,7 @@ export class AdminHomepageSectionService {
     Object.assign(section, rest, updaterFields(user));
     const saved = await this.database.homepageSection.save(section);
     // Replace/clear the section image stored inside content.imageUrl.
-    const nextImageUrl = stringImage(saved.content ?? {});
+    const nextImageUrl = stringImage((saved.content ?? {}).imageUrl);
     if (
       previousImageUrl &&
       nextImageUrl !== previousImageUrl &&
@@ -96,7 +96,12 @@ export class AdminHomepageSectionService {
     const section = await this.findOne(id);
     const content = { ...(section.content ?? {}) };
     const previousImageUrl = stringImage(content.imageUrl);
-    if (previousImageUrl) {
+    // Only delete files this feature owns — content.imageUrl is free-form
+    // JSON and may point at a banner/product image that is still in use.
+    if (
+      previousImageUrl &&
+      this.fileHandle.belongsTo(UPLOAD_FOLDERS.homepage, previousImageUrl)
+    ) {
       this.fileHandle.removeIfExists(previousImageUrl);
     }
     if (typeof content.imageUrl !== 'undefined') delete content.imageUrl;
